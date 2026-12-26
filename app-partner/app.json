@@ -31,6 +31,13 @@
       "expo-status-bar",
       "expo-font",
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "c6ba67a6-9ecd-407b-b50b-ac623e5cb7bb"
+      }
+    },
+    "owner": "shibudhara147"
   }
 }

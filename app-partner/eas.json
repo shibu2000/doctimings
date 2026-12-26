@@ -18,7 +18,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://doctimings-api.docnear.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://doctimings-api.docnear.workers.dev",
+        "EXPO_PUBLIC_SITE_URL": "https://doctimings.vercel.app"
       }
     },
     "production-aab": {
@@ -26,7 +27,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://doctimings-api.docnear.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://doctimings-api.docnear.workers.dev",
+        "EXPO_PUBLIC_SITE_URL": "https://doctimings.vercel.app"
       }
     }
   },

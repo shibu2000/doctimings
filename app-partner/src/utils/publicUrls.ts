@@ -1,4 +1,4 @@
-export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL?.trim() || 'https://doctimings.com').replace(/\/+$/, '');
+export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL?.trim() || 'https://doctimings.vercel.app').replace(/\/+$/, '');
 
 type Named = { id: string; name: string };
 type NamedDoctor = { id: string; fullName: string };

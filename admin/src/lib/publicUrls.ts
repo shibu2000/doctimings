@@ -1,4 +1,4 @@
-export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined)?.trim() || 'https://doctimings.com').replace(/\/+$/, '');
+export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined)?.trim() || 'https://doctimings.vercel.app').replace(/\/+$/, '');
 
 type Named = { id: string; name: string };
 type NamedDoctor = { id: string; fullName: string };
