@@ -1,32 +1,42 @@
-# React + TypeScript + Vite
+# DocTimings Admin
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Operations panel for the DocTimings team: listings, timings, access, plans, insights and reports.
 
-Currently, two official plugins are available:
+Built with Vite, React 19, React Router 7, TanStack Query 5 and Tailwind CSS v4.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Development
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The panel runs on http://localhost:5173 and talks to the API in `VITE_API_URL` (for local work, `http://localhost:4000/api/v1` with the backend started by `npm run dev:local`).
+
+## Environment
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_URL` | API base including `/api/v1` |
+| `VITE_SITE_URL` | Public website address used for public page links and posters |
+
+## Scripts
+
+- `npm run dev` starts the dev server
+- `npm run build` type-checks and builds for production
+- `npm run lint` runs Oxlint
+- `npm run preview` serves the production build
+
+## Pages
+
+- **Today:** every session today with changes, live status and quick actions
+- **Doctors and Establishments:** details, rooms, weekly timings, dated changes, access codes, plan, patient interest and public page links
+- **Import:** CSV bulk import with template, preview, row checks and duplicate detection
+- **Insights:** platform totals, trends and top clinics
+- **Claims, Reports, Team:** doctor profile claims, community reports, team members and roles
+
+Admin-only screens and actions are hidden from the Staff role.
+
+## Deployment
+
+Pushing to `main` deploys the Vercel project `admin-doctimings` (https://admin-doctimings.vercel.app).
