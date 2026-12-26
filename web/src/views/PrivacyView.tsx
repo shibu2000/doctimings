@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/config";
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -144,7 +145,9 @@ export function PrivacyView({ lang }: { lang: Lang }) {
             </p>
             <div lang={bodyLang} className="p-4 rounded-xl bg-canvas border border-border text-xs sm:text-sm text-ink space-y-1">
               <p><strong>DocTimings Healthcare Privacy Desk</strong></p>
-              <p>Email: <a href="mailto:support@doctimings.com" className="text-primary font-semibold hover:underline">support@doctimings.com</a></p>
+              {CONTACT_EMAIL && (
+                <p>Email: <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary font-semibold hover:underline">{CONTACT_EMAIL}</a></p>
+              )}
               <p>Region: Paschim Medinipur, West Bengal, India</p>
             </div>
           </section>

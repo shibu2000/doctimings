@@ -19,7 +19,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://doctimings-api.sdx-craft.workers.dev",
-        "EXPO_PUBLIC_SITE_URL": "https://doctimings.vercel.app"
+        "EXPO_PUBLIC_SITE_URL": "https://doctimings.vercel.app",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "shibudhara147@gmail.com"
       }
     },
     "production-aab": {
@@ -28,7 +29,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://doctimings-api.sdx-craft.workers.dev",
-        "EXPO_PUBLIC_SITE_URL": "https://doctimings.vercel.app"
+        "EXPO_PUBLIC_SITE_URL": "https://doctimings.vercel.app",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "shibudhara147@gmail.com"
       }
     }
   },

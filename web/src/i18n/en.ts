@@ -68,7 +68,6 @@ export const en = {
     tagline: "Doctor chamber timings near you",
     mainAria: "Main",
     allTowns: "All towns",
-    towns: "Towns",
     downloadApp: "Download app",
     getApp: "Get app",
     locating: "Locating…",

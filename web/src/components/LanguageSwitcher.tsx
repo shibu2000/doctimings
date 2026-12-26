@@ -33,7 +33,7 @@ export const LanguageSwitcher: React.FC<{ className?: string }> = ({ className =
       aria-label={t.nav.switchAria}
       title={t.nav.switchAria}
     >
-      <Languages className="size-4 text-primary" aria-hidden="true" />
+      <Languages className="size-4 text-primary max-[400px]:hidden" aria-hidden="true" />
       <span>{t.nav.switchLabel}</span>
     </a>
   );
