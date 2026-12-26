@@ -97,7 +97,6 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
       establishmentPhone: currentPractice.phone,
       visitDate: selectedDate,
       visitTime: selectedSlot,
-      reminderEnabled: true,
       notes: notes.trim() || undefined,
       status: 'planned',
     });
@@ -155,12 +154,12 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
             <Text
               style={[styles.disclaimerTitle, { color: theme.warningText }]}
             >
-              {t('common.disclaimerTitle')} (Not a Booking)
+              {t('common.disclaimerTitle')}
             </Text>
             <Text
               style={[styles.disclaimerText, { color: theme.warningText }]}
             >
-              This sets a reminder on your phone. Doctors travel on designated days. Always call the counter before starting your journey to confirm doctor arrival.
+              {t('plan.disclaimerBody')}
             </Text>
           </View>
         </View>

@@ -100,7 +100,7 @@ function DoctorAvailability({ doctor }: { doctor: Doctor }) {
           <Text style={styles.statusTitle}>Today's Availability</Text>
           <View style={styles.statusRow}>
             <StatusBadge status={doctor.todayAvailability} />
-            <Text style={styles.verifiedText}>Verified by counter staff</Text>
+            <Text style={styles.verifiedText}>{t('common.callToConfirm')}</Text>
           </View>
         </View>
 

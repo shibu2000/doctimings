@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Share2,
-  ShieldCheck,
+  Clock,
   AlertTriangle,
   HeartHandshake,
   CheckCircle2,
@@ -21,7 +21,7 @@ import {
   Stethoscope,
   ArrowRight,
 } from 'lucide-react-native';
-import { HEALTH_TOPICS } from '../../data/mockData';
+import { HEALTH_TOPICS } from '../../data/healthTopics';
 import { Colors } from '../../constants/theme';
 import { useApp } from '../../store/AppContext';
 
@@ -78,9 +78,9 @@ export default function HealthArticleScreen() {
             <View style={styles.categoryPill}>
               <Text style={styles.categoryText}>{category}</Text>
             </View>
-            <View style={styles.reviewedBadge}>
-              <ShieldCheck size={11} color={Colors.primaryDark} />
-              <Text style={styles.reviewedText}>
+            <View style={styles.readTimeBadge}>
+              <Clock size={11} color={Colors.primaryDark} />
+              <Text style={styles.readTimeText}>
                 {t('guide.readTime', { min: topic.readTimeMinutes })}
               </Text>
             </View>
@@ -236,12 +236,12 @@ const styles = StyleSheet.create({
     color: Colors.primaryDark,
     textTransform: 'uppercase',
   },
-  reviewedBadge: {
+  readTimeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  reviewedText: {
+  readTimeText: {
     fontSize: 11,
     color: Colors.textMuted,
   },

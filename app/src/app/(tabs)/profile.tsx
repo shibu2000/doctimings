@@ -9,8 +9,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import Constants from 'expo-constants';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  ShieldCheck,
   Globe,
   MapPin,
   Compass,
@@ -19,27 +20,26 @@ import {
   HelpCircle,
   RefreshCw,
   ChevronRight,
-  WifiOff,
   Lock,
   Sun,
   Moon,
 } from 'lucide-react-native';
 import { Header } from '../../components/common/Header';
 import { useApp } from '../../store/AppContext';
+import { formatClockTime } from '../../locales/i18n';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
-import { GlowingIcon } from '../../components/common/GlowingIcon';
+import { BrandLogo } from '../../components/common/BrandLogo';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const {
     currentLocation,
     language,
     changeLanguage,
     searchRadius,
-    isOffline,
-    setIsOffline,
-    lastSyncTime,
+    lastSyncedAt,
     refreshSync,
     themeMode,
     setThemeMode,
@@ -69,15 +69,22 @@ export default function ProfileScreen() {
     setThemeMode(nextMode);
   };
 
-  const handleSyncData = () => {
-    refreshSync();
+  const handleSyncData = async () => {
+    const online = await refreshSync();
+    if (online) queryClient.invalidateQueries();
     setConfirmModal({
       visible: true,
-      title: t('settings.offlineData'),
-      message: 'Chamber schedules and doctor listings synced successfully for offline use.',
-      variant: 'success',
+      title: t('settings.syncNow'),
+      message: online ? t('settings.syncedSuccess') : t('settings.syncFailed'),
+      variant: online ? 'success' : 'warning',
     });
   };
+
+  const syncLabel = lastSyncedAt
+    ? t('settings.lastSynced', {
+        time: formatClockTime(lastSyncedAt, language),
+      })
+    : t('settings.notSynced');
 
   const locationName = language === 'bn' ? currentLocation.nameBn : currentLocation.name;
 
@@ -94,48 +101,21 @@ export default function ProfileScreen() {
       >
         <View
           style={[
-            styles.userCard,
+            styles.brandCard,
             {
               backgroundColor: theme.surface,
               borderBottomColor: theme.border,
             },
           ]}
         >
-          <GlowingIcon glowColor={theme.glowPrimary} size={54} pulse>
-            <View
-              style={[
-                styles.avatar,
-                { backgroundColor: theme.primary },
-              ]}
-            >
-              <Text style={[styles.avatarText, { color: theme.textInverse }]}>
-                SD
-              </Text>
-            </View>
-          </GlowingIcon>
-          <View style={styles.userInfo}>
-            <Text style={[styles.userName, { color: theme.textPrimary }]}>
-              Shibu Dhara
+          <BrandLogo size={48} />
+          <View style={styles.brandInfo}>
+            <Text style={[styles.brandName, { color: theme.textPrimary }]}>
+              {t('common.appName')}
             </Text>
-            <Text style={[styles.userPhone, { color: theme.textSecondary }]}>
-              +91 98324 10293
+            <Text style={[styles.brandTagline, { color: theme.textSecondary }]}>
+              {t('common.tagline')}
             </Text>
-            <View
-              style={[
-                styles.verifiedTag,
-                { backgroundColor: theme.primaryLight },
-              ]}
-            >
-              <ShieldCheck size={11} color={theme.primaryDark} />
-              <Text
-                style={[
-                  styles.verifiedTagText,
-                  { color: theme.primaryDark },
-                ]}
-              >
-                Verified Patient Directory User
-              </Text>
-            </View>
           </View>
         </View>
 
@@ -283,7 +263,7 @@ export default function ProfileScreen() {
                 {t('search.filterDistance')}
               </Text>
               <Text style={[styles.menuValue, { color: theme.primaryDark }]}>
-                {searchRadius} km radius
+                {t('settings.radiusValue', { radius: searchRadius })}
               </Text>
             </View>
             <ChevronRight size={18} color={theme.textMuted} />
@@ -349,42 +329,7 @@ export default function ProfileScreen() {
                 {t('settings.syncNow')}
               </Text>
               <Text style={[styles.menuValue, { color: theme.textSecondary }]}>
-                Last updated: {lastSyncTime}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={theme.textMuted} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.menuItem,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-            ]}
-            activeOpacity={0.7}
-            onPress={() => {
-              setIsOffline(!isOffline);
-              if (!isOffline) {
-                router.push('/offline');
-              }
-            }}
-          >
-            <View
-              style={[
-                styles.menuIconCircle,
-                { backgroundColor: isDark ? theme.surfaceVariant : theme.background },
-              ]}
-            >
-              <WifiOff size={18} color={isOffline ? theme.error : theme.textSecondary} />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={[styles.menuLabel, { color: theme.textPrimary }]}>
-                {isOffline ? 'Offline Mode Active' : 'Simulate Offline Mode'}
-              </Text>
-              <Text style={[styles.menuValue, { color: theme.textSecondary }]}>
-                {isOffline ? 'Tap to reconnect live updates' : 'Test offline cache discovery'}
+                {syncLabel}
               </Text>
             </View>
             <ChevronRight size={18} color={theme.textMuted} />
@@ -393,7 +338,7 @@ export default function ProfileScreen() {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-            Support & Community
+            {t('settings.supportSection')}
           </Text>
 
           <TouchableOpacity
@@ -450,7 +395,7 @@ export default function ProfileScreen() {
                 {t('settings.title')}
               </Text>
               <Text style={[styles.menuValue, { color: theme.textSecondary }]}>
-                All system preferences & about
+                {t('settings.menuDesc')}
               </Text>
             </View>
             <ChevronRight size={18} color={theme.textMuted} />
@@ -459,10 +404,7 @@ export default function ProfileScreen() {
 
         <View style={styles.footer}>
           <Text style={[styles.versionText, { color: theme.textMuted }]}>
-            {t('settings.version')}
-          </Text>
-          <Text style={[styles.footerNote, { color: theme.textMuted }]}>
-            {t('common.verifiedDirectory')}
+            {t('settings.version', { version: Constants.expoConfig?.version ?? '' })}
           </Text>
         </View>
       </ScrollView>
@@ -491,48 +433,23 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 40,
   },
-  userCard: {
+  brandCard: {
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     borderBottomWidth: 1,
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  userInfo: {
+  brandInfo: {
     flex: 1,
   },
-  userName: {
+  brandName: {
     fontSize: 17,
     fontWeight: '700',
   },
-  userPhone: {
+  brandTagline: {
     fontSize: 13,
     marginTop: 1,
-  },
-  verifiedTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    alignSelf: 'flex-start',
-    marginTop: 4,
-  },
-  verifiedTagText: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   privacyBanner: {
     flexDirection: 'row',
@@ -601,8 +518,5 @@ const styles = StyleSheet.create({
   versionText: {
     fontSize: 12,
     fontWeight: '600',
-  },
-  footerNote: {
-    fontSize: 11,
   },
 });

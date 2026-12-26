@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LocationItem, MyVisit, AppNotification, LanguageCode, ThemeMode } from '../types';
-import { INITIAL_VISITS, INITIAL_NOTIFICATIONS } from '../data/mockData';
 import { loadStoredLanguage, setAppLanguage } from '../locales/i18n';
 import { ThemeColors, getThemeColors } from '../constants/theme';
 import { api, Town } from '../services/api';
@@ -31,13 +30,10 @@ interface AppContextType {
   unreadNotificationsCount: number;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
-  notificationsEnabled: boolean;
-  setNotificationsEnabled: (enabled: boolean) => Promise<void>;
   clearLocalData: () => Promise<void>;
   isOffline: boolean;
-  setIsOffline: (offline: boolean) => void;
-  lastSyncTime: string;
-  refreshSync: () => void;
+  lastSyncedAt: number | null;
+  refreshSync: () => Promise<boolean>;
   submitReport: (reportData: {
     doctorId?: string;
     establishmentId?: string;
@@ -55,8 +51,18 @@ const STORAGE_KEYS = {
   RADIUS: 'user_search_radius',
   VISITS: 'user_saved_visits',
   NOTIFICATIONS: 'user_notifications',
-  NOTIFICATIONS_ENABLED: 'user_notifications_enabled',
   THEME_MODE: 'user_theme_preference',
+};
+
+const LEGACY_SAMPLE_IDS = new Set(['visit-1', 'notif-1', 'notif-2', 'notif-3']);
+
+const loadStoredList = async <T extends { id: string }>(key: string): Promise<T[]> => {
+  const stored = await AsyncStorage.getItem(key);
+  if (!stored) return [];
+  const items = JSON.parse(stored) as T[];
+  const kept = items.filter((item) => !LEGACY_SAMPLE_IDS.has(item.id));
+  if (kept.length !== items.length) await AsyncStorage.setItem(key, JSON.stringify(kept));
+  return kept;
 };
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -69,11 +75,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [searchRadius, setSearchRadiusState] = useState<number>(15);
   const [language, setLanguageState] = useState<LanguageCode>('en');
   const [themeMode, setThemeModeState] = useState<ThemeMode>('light');
-  const [visits, setVisits] = useState<MyVisit[]>(INITIAL_VISITS);
-  const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS);
-  const [notificationsEnabled, setNotificationsEnabledState] = useState<boolean>(true);
+  const [visits, setVisits] = useState<MyVisit[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isOffline, setIsOffline] = useState<boolean>(false);
-  const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
   const isDark = themeMode === 'system' ? systemColorScheme === 'dark' : themeMode === 'dark';
   const theme = getThemeColors(isDark);
@@ -95,31 +100,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setSearchRadiusState(Number(storedRadius));
         }
 
-        const storedVisits = await AsyncStorage.getItem(STORAGE_KEYS.VISITS);
-        if (storedVisits) {
-          setVisits(JSON.parse(storedVisits));
-        }
-
-        const storedNotifs = await AsyncStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
-        if (storedNotifs) {
-          setNotifications(JSON.parse(storedNotifs));
-        }
-
-        const storedNotifEnabled = await AsyncStorage.getItem(STORAGE_KEYS.NOTIFICATIONS_ENABLED);
-        if (storedNotifEnabled !== null) {
-          setNotificationsEnabledState(storedNotifEnabled === 'true');
-        }
+        setVisits(await loadStoredList<MyVisit>(STORAGE_KEYS.VISITS));
+        setNotifications(await loadStoredList<AppNotification>(STORAGE_KEYS.NOTIFICATIONS));
       } catch {}
 
       resolveLocation();
-
-      api.checkHealth().then(healthy => {
-        setIsOffline(!healthy);
-        setLastSyncTime(healthy ? 'Just now' : 'Offline mode');
-      }).catch(() => {
-        setIsOffline(true);
-        setLastSyncTime('Offline mode');
-      });
+      refreshSync();
     };
 
     initializeState();
@@ -192,13 +178,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {}
   };
 
-  const setNotificationsEnabled = async (enabled: boolean) => {
-    setNotificationsEnabledState(enabled);
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.NOTIFICATIONS_ENABLED, String(enabled));
-    } catch {}
-  };
-
   const clearLocalData = async () => {
     setVisits([]);
     setNotifications([]);
@@ -246,14 +225,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const refreshSync = async () => {
-    try {
-      const healthy = await api.checkHealth();
-      setIsOffline(!healthy);
-      setLastSyncTime(healthy ? 'Just now' : 'Offline mode');
-    } catch {
-      setIsOffline(true);
-      setLastSyncTime('Offline mode');
-    }
+    const healthy = await api.checkHealth();
+    setIsOffline(!healthy);
+    if (healthy) setLastSyncedAt(Date.now());
+    return healthy;
   };
 
   const submitReport = async (reportData: {
@@ -293,12 +268,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unreadNotificationsCount,
         markNotificationRead,
         markAllNotificationsRead,
-        notificationsEnabled,
-        setNotificationsEnabled,
         clearLocalData,
         isOffline,
-        setIsOffline,
-        lastSyncTime,
+        lastSyncedAt,
         refreshSync,
         submitReport,
       }}

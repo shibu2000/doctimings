@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { ShieldCheck, ArrowRight } from 'lucide-react-native';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { Colors } from '../constants/theme';
@@ -67,10 +68,10 @@ export default function SplashScreen() {
         <View style={styles.footer}>
           <View style={styles.communityRow}>
             <ShieldCheck size={14} color={Colors.primary} />
-            <Text style={styles.communityText}>Community-Verified Timings</Text>
+            <Text style={styles.communityText}>Doctor timings near you</Text>
           </View>
           <Text style={styles.versionText}>
-            Verified Local Healthcare Discovery • v2.4
+            v{Constants.expoConfig?.version}
           </Text>
         </View>
       </View>

@@ -71,37 +71,21 @@ export interface Doctor {
   todayAvailability: AvailabilityStatus;
 }
 
-export interface Establishment {
+export interface Clinic {
   id: string;
   name: string;
-  nameBn?: string;
-  slug: string;
   type: EstablishmentType;
-  description: string;
-  descriptionBn?: string;
-  phone: string;
-  secondaryPhone?: string;
   addressLine: string;
   locality: string;
-  district: string;
   pincode: string;
+  phone: string;
   latitude: number;
   longitude: number;
-  openingHours: string;
-  openingHoursBn?: string;
-  isVerified: boolean;
-  lastVerifiedAt: string;
-  doctorsCount: number;
-  visitingDoctors: {
-    doctorId: string;
-    doctorName: string;
-    doctorNameBn?: string;
-    specialty: string;
-    specialtyBn?: string;
-    schedules: ScheduleItem[];
-    todayAvailability: AvailabilityStatus;
-    fee: number;
-  }[];
+  townName?: string;
+  townNameBn?: string;
+  distanceKm?: number;
+  updatedAt?: string;
+  doctors: Doctor[];
 }
 
 export interface HealthTopic {
@@ -133,7 +117,6 @@ export interface MyVisit {
   establishmentPhone: string;
   visitDate: string;
   visitTime: string;
-  reminderEnabled: boolean;
   notes?: string;
   status: 'planned' | 'completed' | 'cancelled';
   createdAt: string;

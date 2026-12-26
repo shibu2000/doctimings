@@ -9,9 +9,11 @@ interface Props {
   loading: boolean;
   onRetry: () => void;
   notFound?: boolean;
+  notFoundText?: string;
+  errorText?: string;
 }
 
-export const LoadState: React.FC<Props> = ({ loading, onRetry, notFound }) => {
+export const LoadState: React.FC<Props> = ({ loading, onRetry, notFound, notFoundText, errorText }) => {
   const router = useRouter();
   const { t } = useTranslation();
   const { theme } = useApp();
@@ -23,7 +25,7 @@ export const LoadState: React.FC<Props> = ({ loading, onRetry, notFound }) => {
       ) : (
         <View style={styles.box}>
           <Text style={[styles.title, { color: theme.textPrimary }]}>
-            {notFound ? t('doctor.notFound') : t('search.loadFailed')}
+            {notFound ? notFoundText ?? t('doctor.notFound') : errorText ?? t('search.loadFailed')}
           </Text>
           {!notFound && (
             <TouchableOpacity style={[styles.button, { backgroundColor: theme.primary }]} onPress={onRetry}>

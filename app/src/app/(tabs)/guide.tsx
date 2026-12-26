@@ -19,7 +19,7 @@ import {
   HeartPulse,
 } from 'lucide-react-native';
 import { Header } from '../../components/common/Header';
-import { HEALTH_TOPICS } from '../../data/mockData';
+import { HEALTH_TOPICS } from '../../data/healthTopics';
 import { Colors } from '../../constants/theme';
 import { useApp } from '../../store/AppContext';
 import { HealthTopic } from '../../types';

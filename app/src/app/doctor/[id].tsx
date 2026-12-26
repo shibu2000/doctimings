@@ -33,7 +33,7 @@ import { LoadState } from '../../components/common/LoadState';
 import { Doctor } from '../../types';
 import { useApp } from '../../store/AppContext';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { VerifiedBadge } from '../../components/common/VerifiedBadge';
+import { UpdatedBadge } from '../../components/common/UpdatedBadge';
 import { GlowingIcon } from '../../components/common/GlowingIcon';
 
 function DoctorProfile({ doctor }: { doctor: Doctor }) {
@@ -186,7 +186,7 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
 
           <View style={styles.statusSection}>
             <StatusBadge status={doctor.todayAvailability} size="md" />
-            <VerifiedBadge
+            <UpdatedBadge
               date={doctor.lastVerifiedAt}
               isStale={doctor.verificationStatus === 'unverified'}
             />
@@ -351,7 +351,11 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
                 },
               ]}
             >
-              <View style={styles.practiceHeader}>
+              <TouchableOpacity
+                style={styles.practiceHeader}
+                activeOpacity={0.7}
+                onPress={() => router.push(`/establishment/${practice.establishmentId}`)}
+              >
                 <Building2 size={16} color={theme.primary} />
                 <View style={styles.practiceHeaderInfo}>
                   <Text
@@ -384,7 +388,8 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
                     {practice.distanceKm} km
                   </Text>
                 )}
-              </View>
+                <ChevronRight size={16} color={theme.textMuted} />
+              </TouchableOpacity>
 
               <View
                 style={[

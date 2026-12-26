@@ -1,4 +1,4 @@
-import { AvailabilityStatus, Doctor, EstablishmentType, PracticeLocation, ScheduleItem } from '../types';
+import { AvailabilityStatus, Clinic, Doctor, EstablishmentType, PracticeLocation, ScheduleItem } from '../types';
 
 export interface ApiEstablishment {
   id: string;
@@ -51,6 +51,11 @@ export interface ApiDoctor {
   affiliatedEstablishments: ApiEstablishment[];
   schedules: ApiSchedule[];
   overrides?: ApiOverride[];
+}
+
+export interface ApiClinic extends ApiEstablishment {
+  town?: { id: string; name: string; nameBn?: string; district: string };
+  doctors: Omit<ApiDoctor, 'affiliatedEstablishments'>[];
 }
 
 export interface Origin {
@@ -200,7 +205,7 @@ export const mapDoctor = (api: ApiDoctor, origin?: Origin): Doctor => {
         notesBn: todayNote,
         schedules,
         availability: practiceStatus(sessions, estOverrides, today),
-        lastVerifiedAt: est.updatedAt ?? api.updatedAt ?? new Date().toISOString()
+        lastVerifiedAt: est.updatedAt ?? api.updatedAt ?? ''
       };
     })
     .sort((a, b) => RANK[a.availability] - RANK[b.availability] || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
@@ -222,7 +227,7 @@ export const mapDoctor = (api: ApiDoctor, origin?: Origin): Doctor => {
     registrationNumber: api.registrationNumber,
     registrationCouncil: api.council,
     verificationStatus: verification(api.verificationStatus),
-    lastVerifiedAt: api.updatedAt ?? new Date().toISOString(),
+    lastVerifiedAt: api.updatedAt ?? '',
     specialties: [api.specialty],
     specialtiesBn: [SPECIALTY_BN[api.specialty] ?? api.specialty],
     languages: api.languages,
@@ -230,3 +235,20 @@ export const mapDoctor = (api: ApiDoctor, origin?: Origin): Doctor => {
     todayAvailability: practices[0]?.availability ?? 'unknown'
   };
 };
+
+export const mapClinic = (api: ApiClinic, origin?: Origin): Clinic => ({
+  id: api.id,
+  name: api.name,
+  type: ESTABLISHMENT_TYPES[api.type] ?? 'doctor_chamber',
+  addressLine: api.address,
+  locality: [api.subDistrict, api.district].filter(Boolean).join(', '),
+  pincode: api.pinCode,
+  phone: api.phone,
+  latitude: api.latitude,
+  longitude: api.longitude,
+  townName: api.town?.name,
+  townNameBn: api.town?.nameBn,
+  distanceKm: origin ? distanceKm(origin, api) : undefined,
+  updatedAt: api.updatedAt,
+  doctors: api.doctors.map(d => mapDoctor({ ...d, affiliatedEstablishments: [api] }, origin))
+});

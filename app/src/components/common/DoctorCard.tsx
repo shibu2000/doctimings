@@ -6,7 +6,7 @@ import { Phone, Navigation, Clock, CalendarPlus, Share2, Ticket } from 'lucide-r
 import { Doctor } from '../../types';
 import { useApp } from '../../store/AppContext';
 import { StatusBadge } from './StatusBadge';
-import { VerifiedBadge } from './VerifiedBadge';
+import { UpdatedBadge } from './UpdatedBadge';
 
 interface DoctorCardProps {
   doctor: Doctor;
@@ -68,8 +68,8 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({ doctor, onPress }) => {
   };
 
   const tokenText = language === 'bn'
-    ? primaryPractice?.tokenInfoBn || 'কাউন্টার টোকেন আবশ্যক'
-    : primaryPractice?.tokenInfo || 'Counter token required';
+    ? primaryPractice?.tokenInfoBn || primaryPractice?.tokenInfo
+    : primaryPractice?.tokenInfo;
 
   return (
     <TouchableOpacity
@@ -130,7 +130,7 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({ doctor, onPress }) => {
 
       <View style={styles.statusRow}>
         <StatusBadge status={doctor.todayAvailability} size="sm" />
-        <VerifiedBadge
+        <UpdatedBadge
           date={doctor.lastVerifiedAt}
           isStale={doctor.verificationStatus === 'unverified'}
         />
@@ -180,12 +180,14 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({ doctor, onPress }) => {
             </View>
           )}
 
-          <View style={styles.tokenRow}>
-            <Ticket size={11} color={theme.warning} />
-            <Text style={[styles.tokenText, { color: theme.warningText }]}>
-              {tokenText}
-            </Text>
-          </View>
+          {tokenText ? (
+            <View style={styles.tokenRow}>
+              <Ticket size={11} color={theme.warning} />
+              <Text style={[styles.tokenText, { color: theme.warningText }]}>
+                {tokenText}
+              </Text>
+            </View>
+          ) : null}
         </View>
       )}
 

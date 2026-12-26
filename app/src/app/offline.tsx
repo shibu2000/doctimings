@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react-native';
 import { useApp } from '../store/AppContext';
+import { formatClockTime } from '../locales/i18n';
 import { DoctorCard } from '../components/common/DoctorCard';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SearchResult } from '../services/api';
@@ -26,23 +27,24 @@ import { GlowingIcon } from '../components/common/GlowingIcon';
 export default function OfflineScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { lastSyncTime, refreshSync, setIsOffline, theme, isDark } = useApp();
-  const [reconnectModalVisible, setReconnectModalVisible] = useState(false);
+  const { lastSyncedAt, refreshSync, theme, language } = useApp();
+  const [reconnectResult, setReconnectResult] = useState<boolean | null>(null);
   const client = useQueryClient();
   const cachedDoctors = client
     .getQueriesData<SearchResult>({ queryKey: ['search'] })
     .map(([, data]) => data?.doctors ?? [])
     .find((list) => list.length > 0) ?? [];
 
-  const handleReconnect = () => {
-    refreshSync();
-    setIsOffline(false);
-    setReconnectModalVisible(true);
+  const handleReconnect = async () => {
+    const online = await refreshSync();
+    if (online) client.invalidateQueries();
+    setReconnectResult(online);
   };
 
   const handleModalDone = () => {
-    setReconnectModalVisible(false);
-    router.back();
+    const online = reconnectResult;
+    setReconnectResult(null);
+    if (online) router.back();
   };
 
   return (
@@ -103,19 +105,23 @@ export default function OfflineScreen() {
             {t('offline.subtitle')}
           </Text>
 
-          <View
-            style={[
-              styles.syncBadge,
-              { backgroundColor: theme.primaryLight },
-            ]}
-          >
-            <FolderCheck size={13} color={theme.primaryDark} />
-            <Text
-              style={[styles.syncText, { color: theme.primaryDark }]}
+          {lastSyncedAt && (
+            <View
+              style={[
+                styles.syncBadge,
+                { backgroundColor: theme.primaryLight },
+              ]}
             >
-              {t('offline.syncedAgo', { time: lastSyncTime })}
-            </Text>
-          </View>
+              <FolderCheck size={13} color={theme.primaryDark} />
+              <Text
+                style={[styles.syncText, { color: theme.primaryDark }]}
+              >
+                {t('settings.lastSynced', {
+                  time: formatClockTime(lastSyncedAt, language),
+                })}
+              </Text>
+            </View>
+          )}
 
           <Text
             style={[styles.explanation, { color: theme.textSecondary }]}
@@ -149,7 +155,7 @@ export default function OfflineScreen() {
             <Text
               style={[styles.cachedTitle, { color: theme.textPrimary }]}
             >
-              Available in Phone Cache
+              {t('offline.cachedTitle')}
             </Text>
           </View>
 
@@ -163,10 +169,10 @@ export default function OfflineScreen() {
       </ScrollView>
 
       <ConfirmationModal
-        visible={reconnectModalVisible}
-        title="Reconnected"
-        message="Live directory updates and search connectivity resumed."
-        variant="success"
+        visible={reconnectResult !== null}
+        title={reconnectResult ? t('offline.reconnected') : t('offline.stillOffline')}
+        message={reconnectResult ? t('offline.reconnectedBody') : t('offline.stillOfflineBody')}
+        variant={reconnectResult ? 'success' : 'warning'}
         singleAction
         confirmText={t('common.done')}
         onConfirm={handleModalDone}

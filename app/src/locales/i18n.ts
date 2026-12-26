@@ -39,4 +39,7 @@ export const setAppLanguage = async (lang: 'en' | 'bn') => {
   } catch {}
 };
 
+export const formatClockTime = (timestamp: number, lang: 'en' | 'bn') =>
+  new Date(timestamp).toLocaleTimeString(lang === 'bn' ? 'bn-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit' });
+
 export default i18n;

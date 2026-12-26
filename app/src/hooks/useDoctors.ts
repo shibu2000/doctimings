@@ -54,3 +54,13 @@ export const useDoctor = (id?: string) => {
     staleTime: 60_000
   });
 };
+
+export const useClinic = (id?: string) => {
+  const { currentLocation } = useApp();
+  return useQuery({
+    queryKey: ['clinic', id],
+    queryFn: () => api.getClinic(id!, currentLocation),
+    enabled: Boolean(id),
+    staleTime: 60_000
+  });
+};

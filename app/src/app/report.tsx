@@ -123,7 +123,7 @@ export default function ReportIssueScreen() {
             <Text
               style={[styles.heroBannerTitle, { color: theme.primaryDark }]}
             >
-              Community Verified Health Network
+              {t('report.heroTitle')}
             </Text>
             <Text
               style={[styles.heroBannerBody, { color: theme.textSecondary }]}
@@ -250,7 +250,7 @@ export default function ReportIssueScreen() {
             ]}
             value={phone}
             onChangeText={setPhone}
-            placeholder="+91 98324 00000"
+            placeholder={t('report.phonePlaceholder')}
             placeholderTextColor={theme.textMuted}
             keyboardType="phone-pad"
           />

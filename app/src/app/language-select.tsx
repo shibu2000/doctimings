@@ -73,7 +73,7 @@ export default function LanguageSelectScreen() {
               )}
             </View>
             <Text style={styles.bodyExplain}>
-              Clear information, doctor timings, and verified chamber locations in English.
+              Doctor timings, chamber locations and contact details in English.
             </Text>
           </TouchableOpacity>
 
@@ -97,7 +97,7 @@ export default function LanguageSelectScreen() {
               )}
             </View>
             <Text style={styles.bodyExplain}>
-              সহজ বাংলায় ডাক্তার ও চেম্বারের সময়সূচি, ফি ও যোগাযোগের যাবতীয় তথ্য।
+              সহজ বাংলায় ডাক্তার ও চেম্বারের সময়সূচি ও যোগাযোগের তথ্য।
             </Text>
           </TouchableOpacity>
         </View>

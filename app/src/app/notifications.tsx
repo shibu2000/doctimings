@@ -70,13 +70,17 @@ export default function NotificationsScreen() {
           <ArrowLeft size={20} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{t('notifications.title')}</Text>
-        <TouchableOpacity
-          style={styles.markReadBtn}
-          activeOpacity={0.7}
-          onPress={markAllNotificationsRead}
-        >
-          <Text style={styles.markReadText}>{t('notifications.markAllRead')}</Text>
-        </TouchableOpacity>
+        {notifications.some((item) => !item.read) ? (
+          <TouchableOpacity
+            style={styles.markReadBtn}
+            activeOpacity={0.7}
+            onPress={markAllNotificationsRead}
+          >
+            <Text style={styles.markReadText}>{t('notifications.markAllRead')}</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.backButton} />
+        )}
       </View>
 
       <ScrollView
@@ -86,52 +90,54 @@ export default function NotificationsScreen() {
       >
         <View style={styles.subHeader}>
           <Text style={styles.title}>{t('notifications.subtitle')}</Text>
-          <View style={styles.filterRow}>
-            <TouchableOpacity
-              style={[styles.filterChip, activeFilter === 'all' && styles.filterChipActive]}
-              activeOpacity={0.7}
-              onPress={() => setActiveFilter('all')}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  activeFilter === 'all' && styles.filterChipTextActive,
-                ]}
+          {notifications.length > 0 && (
+            <View style={styles.filterRow}>
+              <TouchableOpacity
+                style={[styles.filterChip, activeFilter === 'all' && styles.filterChipActive]}
+                activeOpacity={0.7}
+                onPress={() => setActiveFilter('all')}
               >
-                {t('notifications.filterAll')}
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    activeFilter === 'all' && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t('notifications.filterAll')}
+                </Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.filterChip, activeFilter === 'visits' && styles.filterChipActive]}
-              activeOpacity={0.7}
-              onPress={() => setActiveFilter('visits')}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  activeFilter === 'visits' && styles.filterChipTextActive,
-                ]}
+              <TouchableOpacity
+                style={[styles.filterChip, activeFilter === 'visits' && styles.filterChipActive]}
+                activeOpacity={0.7}
+                onPress={() => setActiveFilter('visits')}
               >
-                {t('notifications.filterVisits')}
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    activeFilter === 'visits' && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t('notifications.filterVisits')}
+                </Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.filterChip, activeFilter === 'changes' && styles.filterChipActive]}
-              activeOpacity={0.7}
-              onPress={() => setActiveFilter('changes')}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  activeFilter === 'changes' && styles.filterChipTextActive,
-                ]}
+              <TouchableOpacity
+                style={[styles.filterChip, activeFilter === 'changes' && styles.filterChipActive]}
+                activeOpacity={0.7}
+                onPress={() => setActiveFilter('changes')}
               >
-                {t('notifications.filterChanges')}
-              </Text>
-            </TouchableOpacity>
-          </View>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    activeFilter === 'changes' && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t('notifications.filterChanges')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         <View style={styles.list}>
@@ -167,7 +173,8 @@ export default function NotificationsScreen() {
           ) : (
             <View style={styles.emptyBox}>
               <Bell size={36} color={Colors.textMuted} />
-              <Text style={styles.emptyText}>{t('notifications.empty')}</Text>
+              <Text style={styles.emptyTitle}>{t('notifications.empty')}</Text>
+              <Text style={styles.emptyText}>{t('notifications.emptyHint')}</Text>
             </View>
           )}
         </View>
@@ -322,8 +329,16 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
     gap: 8,
   },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
   emptyText: {
     fontSize: 13,
     color: Colors.textMuted,
+    textAlign: 'center',
+    paddingHorizontal: 24,
+    lineHeight: 18,
   },
 });

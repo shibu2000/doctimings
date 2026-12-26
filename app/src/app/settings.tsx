@@ -5,12 +5,13 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Switch,
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import Constants from 'expo-constants';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Globe,
@@ -21,8 +22,6 @@ import {
   FileText,
   Info,
   ChevronRight,
-  WifiOff,
-  Bell,
   Database,
   CheckCircle2,
   X,
@@ -31,30 +30,27 @@ import {
   Smartphone,
 } from 'lucide-react-native';
 import { useApp } from '../store/AppContext';
+import { formatClockTime } from '../locales/i18n';
 import { LanguageCode, ThemeMode } from '../types';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
-import { GlowingIcon } from '../components/common/GlowingIcon';
+import { BrandLogo } from '../components/common/BrandLogo';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const {
     currentLocation,
     language,
     changeLanguage,
     searchRadius,
-    lastSyncTime,
+    lastSyncedAt,
     refreshSync,
-    isOffline,
-    setIsOffline,
-    notificationsEnabled,
-    setNotificationsEnabled,
     themeMode,
     setThemeMode,
     theme,
     isDark,
     visits,
-    notifications,
     clearLocalData,
   } = useApp();
 
@@ -88,13 +84,22 @@ export default function SettingsScreen() {
     setThemeModalVisible(false);
   };
 
-  const handleSyncData = () => {
-    refreshSync();
+  const appVersion = Constants.expoConfig?.version ?? '';
+
+  const syncLabel = lastSyncedAt
+    ? t('settings.lastSynced', {
+        time: formatClockTime(lastSyncedAt, language),
+      })
+    : t('settings.notSynced');
+
+  const handleSyncData = async () => {
+    const online = await refreshSync();
+    if (online) queryClient.invalidateQueries();
     setConfirmModal({
       visible: true,
-      title: t('settings.offlineData'),
-      message: t('settings.syncedSuccess'),
-      variant: 'success',
+      title: t('settings.syncNow'),
+      message: online ? t('settings.syncedSuccess') : t('settings.syncFailed'),
+      variant: online ? 'success' : 'warning',
       singleAction: true,
       confirmText: t('common.done'),
       onConfirm: () => setConfirmModal((prev) => ({ ...prev, visible: false })),
@@ -129,8 +134,7 @@ export default function SettingsScreen() {
     setConfirmModal({
       visible: true,
       title: t('settings.privacyPolicy'),
-      message:
-        'DocTimings operates with zero user accounts and zero cloud tracking. Your planned visits, reminder notifications, and search radius preferences are stored strictly inside this device’s local sandbox storage.',
+      message: t('settings.privacyBody'),
       variant: 'info',
       singleAction: true,
       confirmText: t('common.done'),
@@ -142,8 +146,7 @@ export default function SettingsScreen() {
     setConfirmModal({
       visible: true,
       title: t('settings.termsOfUse'),
-      message:
-        'Chamber visiting schedules and doctors information are verified through community contributions and local pharmacy counters. Always call the counter phone number provided before traveling.',
+      message: t('settings.termsBody'),
       variant: 'info',
       singleAction: true,
       confirmText: t('common.done'),
@@ -337,44 +340,12 @@ export default function SettingsScreen() {
                 {t('search.filterDistance')}
               </Text>
               <Text style={[styles.itemSubHighlight, { color: theme.primaryDark }]}>
-                {searchRadius} km radius
+                {t('settings.radiusValue', { radius: searchRadius })}
               </Text>
             </View>
             <ChevronRight size={18} color={theme.textMuted} />
           </TouchableOpacity>
 
-          <View
-            style={[
-              styles.toggleItem,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.iconCircle,
-                { backgroundColor: isDark ? theme.surfaceVariant : theme.background },
-              ]}
-            >
-              <Bell size={18} color={theme.primary} />
-            </View>
-            <View style={styles.itemInfo}>
-              <Text style={[styles.itemLabel, { color: theme.textPrimary }]}>
-                {t('settings.visitReminders')}
-              </Text>
-              <Text style={[styles.itemHelper, { color: theme.textMuted }]}>
-                {t('settings.visitRemindersDesc')}
-              </Text>
-            </View>
-            <Switch
-              value={notificationsEnabled}
-              onValueChange={setNotificationsEnabled}
-              trackColor={{ false: theme.border, true: theme.primary }}
-              thumbColor={theme.surface}
-            />
-          </View>
         </View>
 
         <View style={styles.section}>
@@ -406,7 +377,7 @@ export default function SettingsScreen() {
                 {t('settings.syncNow')}
               </Text>
               <Text style={[styles.itemSub, { color: theme.textSecondary }]}>
-                Last synced: {lastSyncTime}
+                {syncLabel}
               </Text>
               <Text style={[styles.itemHelper, { color: theme.textMuted }]}>
                 {t('settings.cacheStatus')}
@@ -415,40 +386,6 @@ export default function SettingsScreen() {
             <ChevronRight size={18} color={theme.textMuted} />
           </TouchableOpacity>
 
-          <View
-            style={[
-              styles.toggleItem,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.iconCircle,
-                { backgroundColor: isDark ? theme.surfaceVariant : theme.background },
-              ]}
-            >
-              <WifiOff size={18} color={isOffline ? theme.error : theme.textSecondary} />
-            </View>
-            <View style={styles.itemInfo}>
-              <Text style={[styles.itemLabel, { color: theme.textPrimary }]}>
-                {isOffline ? 'Offline Mode Active' : 'Offline Simulation'}
-              </Text>
-              <Text style={[styles.itemHelper, { color: theme.textMuted }]}>
-                {isOffline
-                  ? 'Accessing verified chambers from local offline cache'
-                  : 'Live online connectivity'}
-              </Text>
-            </View>
-            <Switch
-              value={isOffline}
-              onValueChange={setIsOffline}
-              trackColor={{ false: theme.border, true: theme.error }}
-              thumbColor={theme.surface}
-            />
-          </View>
         </View>
 
         <View style={styles.section}>
@@ -510,7 +447,7 @@ export default function SettingsScreen() {
                 {t('settings.dataStorage')}
               </Text>
               <Text style={[styles.itemSubHighlight, { color: theme.primaryDark }]}>
-                {visits.length} planned visits · {notifications.length} saved alerts
+                {t('settings.storedVisits', { count: visits.length })}
               </Text>
               <Text style={[styles.itemHelper, { color: theme.textMuted }]}>
                 {t('settings.dataStorageDesc')}
@@ -577,67 +514,19 @@ export default function SettingsScreen() {
                 {t('settings.appVersion')}
               </Text>
               <Text style={[styles.itemSub, { color: theme.textSecondary }]}>
-                {t('settings.version')}
+                {t('settings.version', { version: appVersion })}
               </Text>
             </View>
-          </View>
-        </View>
-
-        <View
-          style={[
-            styles.accountCard,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-            },
-          ]}
-        >
-          <GlowingIcon glowColor={theme.glowPrimary} size={48} pulse>
-            <View
-              style={[
-                styles.avatarCircle,
-                { backgroundColor: theme.primary },
-              ]}
-            >
-              <Text style={styles.avatarText}>SD</Text>
-            </View>
-          </GlowingIcon>
-          <View style={styles.accountInfo}>
-            <View style={styles.accountNameRow}>
-              <Text style={[styles.accountName, { color: theme.textPrimary }]}>
-                Shibu Dhara
-              </Text>
-              <View
-                style={[
-                  styles.onlinePill,
-                  { backgroundColor: theme.successLight },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.onlineDot,
-                    { backgroundColor: theme.success },
-                  ]}
-                />
-                <Text
-                  style={[styles.onlineText, { color: theme.successText }]}
-                >
-                  Local Device
-                </Text>
-              </View>
-            </View>
-            <Text style={[styles.accountSub, { color: theme.textSecondary }]}>
-              {t('settings.servingAreas')}
-            </Text>
           </View>
         </View>
 
         <View style={styles.footer}>
+          <BrandLogo size={40} />
           <Text style={[styles.version, { color: theme.textMuted }]}>
-            {t('settings.version')}
+            {t('settings.version', { version: appVersion })}
           </Text>
           <Text style={[styles.legal, { color: theme.textMuted }]}>
-            {t('settings.servingAreas')}
+            {t('common.tagline')}
           </Text>
         </View>
       </ScrollView>
@@ -738,7 +627,7 @@ export default function SettingsScreen() {
 
             <Text style={[styles.modalFooterNote, { color: theme.textMuted }]}>
               {language === 'bn'
-                ? 'সংরক্ষিত কোনো ভিজিট বা রিমাইন্ডার না হারিয়ে তাৎক্ষণিকভাবে পরিবর্তন কার্যকর হয়।'
+                ? 'সংরক্ষিত কোনো ভিজিট না হারিয়ে তাৎক্ষণিকভাবে পরিবর্তন কার্যকর হয়।'
                 : 'Changes take effect immediately without losing saved visits.'}
             </Text>
           </TouchableOpacity>
@@ -945,15 +834,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     gap: 12,
   },
-  toggleItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 10,
-    gap: 12,
-  },
   iconCircle: {
     width: 38,
     height: 38,
@@ -990,61 +870,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 10,
     gap: 12,
-  },
-  accountCard: {
-    marginHorizontal: 16,
-    marginTop: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 14,
-  },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  accountInfo: {
-    flex: 1,
-  },
-  accountNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  accountName: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  onlinePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 9999,
-  },
-  onlineDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  onlineText: {
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  accountSub: {
-    fontSize: 12,
-    marginTop: 2,
   },
   footer: {
     alignItems: 'center',

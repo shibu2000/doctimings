@@ -18,6 +18,7 @@ import {
   Phone,
   Trash2,
   Plus,
+  Search,
   Info,
 } from 'lucide-react-native';
 import { Header } from '../../components/common/Header';
@@ -94,7 +95,7 @@ export default function VisitsScreen() {
             <TouchableOpacity
               style={[styles.addButton, { backgroundColor: theme.primary }]}
               activeOpacity={0.8}
-              onPress={() => router.push('/plan-visit')}
+              onPress={() => router.push('/(tabs)/search')}
             >
               <Plus size={16} color={theme.textInverse} strokeWidth={2.5} />
               <Text style={[styles.addButtonText, { color: theme.textInverse }]}>
@@ -267,7 +268,7 @@ export default function VisitsScreen() {
                           { color: theme.error },
                         ]}
                       >
-                        {t('visits.cancelReminder')}
+                        {t('visits.removeVisit')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -304,16 +305,16 @@ export default function VisitsScreen() {
                   { backgroundColor: theme.primary },
                 ]}
                 activeOpacity={0.8}
-                onPress={() => router.push('/plan-visit')}
+                onPress={() => router.push('/(tabs)/search')}
               >
-                <Plus size={16} color={theme.textInverse} strokeWidth={2.5} />
+                <Search size={16} color={theme.textInverse} strokeWidth={2.5} />
                 <Text
                   style={[
                     styles.emptyPlanBtnText,
                     { color: theme.textInverse },
                   ]}
                 >
-                  {t('visits.planNewVisit')}
+                  {t('visits.findDoctor')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -384,8 +385,8 @@ export default function VisitsScreen() {
 
       <ConfirmationModal
         visible={cancelModal.visible}
-        title={t('visits.cancelReminder')}
-        message={`Are you sure you want to cancel your reminder for ${cancelModal.visit?.doctorName || ''}?`}
+        title={t('visits.removeVisit')}
+        message={t('visits.removeConfirm', { name: cancelModal.visit?.doctorName ?? '' })}
         variant="danger"
         confirmText={t('common.confirm')}
         cancelText={t('common.cancel')}

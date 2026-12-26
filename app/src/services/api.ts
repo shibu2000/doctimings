@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
-import { Doctor, LocationItem } from '../types';
-import { ApiDoctor, mapDoctor, Origin } from './doctorMapper';
+import { Clinic, Doctor, LocationItem } from '../types';
+import { ApiClinic, ApiDoctor, mapClinic, mapDoctor, Origin } from './doctorMapper';
 
 const DEFAULT_API_HOST = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const API_BASE_URL = `${process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_HOST}/api/v1`;
@@ -121,6 +121,11 @@ export const api = {
   getDoctor: async (id: string, origin?: Origin): Promise<Doctor> => {
     const body = await request<{ data: ApiDoctor }>(`/doctors/${encodeURIComponent(id)}`);
     return mapDoctor(body.data, origin);
+  },
+
+  getClinic: async (id: string, origin?: Origin): Promise<Clinic> => {
+    const body = await request<{ data: ApiClinic }>(`/directory/establishments/${encodeURIComponent(id)}`);
+    return mapClinic(body.data, origin);
   },
 
   submitReport: async (reportData: {
