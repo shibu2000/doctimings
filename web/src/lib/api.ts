@@ -1,11 +1,8 @@
-import { Doctor, Establishment, SearchApiResponse, Town } from "@/types";
+import type { Doctor, LiveResponse, Meta, SearchApiResponse, StatEventType, Town } from "@/types";
 
-const getApiBaseUrl = (): string => {
-  if (typeof window === "undefined") {
-    return process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || "https://doctimings-api.docnear.workers.dev/api/v1";
-  }
-  return "/api/v1";
-};
+const API_BASE = "/api/v1";
+const DIRECT_API = `${(process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "")}${API_BASE}`;
+const EVENTS_URL = `${DIRECT_API}/events`;
 
 export interface FetchDoctorsParams {
   q?: string;
@@ -19,75 +16,93 @@ export interface FetchDoctorsParams {
   limit?: number;
 }
 
-export async function fetchDoctors(params: FetchDoctorsParams = {}): Promise<SearchApiResponse> {
-  const url = new URL(`${getApiBaseUrl()}/search`, typeof window === "undefined" ? "http://localhost:4000" : window.location.origin);
-  
-  if (params.q) url.searchParams.set("q", params.q);
-  if (params.latitude !== undefined) url.searchParams.set("latitude", params.latitude.toString());
-  if (params.longitude !== undefined) url.searchParams.set("longitude", params.longitude.toString());
-  if (params.radiusKm !== undefined) url.searchParams.set("radiusKm", params.radiusKm.toString());
-  if (params.specialty && params.specialty !== "All") url.searchParams.set("specialty", params.specialty);
-  if (params.dayOfWeek) url.searchParams.set("dayOfWeek", params.dayOfWeek);
-  if (params.availableOnly) url.searchParams.set("availableOnly", "true");
-  if (params.page) url.searchParams.set("page", params.page.toString());
-  if (params.limit) url.searchParams.set("limit", params.limit.toString());
+export interface TownsResponse {
+  data: Town[];
+  defaultLocation: Omit<Town, "doctorCount" | "establishmentCount"> | null;
+}
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Accept": "application/json",
-    },
-    cache: "no-store",
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
+  const res = await fetch(path, { headers: { Accept: "application/json" }, cache: "no-store", signal });
+  if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
+  return res.json() as Promise<T>;
+};
+
+export const fetchDoctors = (params: FetchDoctorsParams = {}, signal?: AbortSignal) => {
+  const search = new URLSearchParams();
+  if (params.q) search.set("q", params.q);
+  if (params.latitude !== undefined) search.set("latitude", String(params.latitude));
+  if (params.longitude !== undefined) search.set("longitude", String(params.longitude));
+  if (params.radiusKm !== undefined) search.set("radiusKm", String(params.radiusKm));
+  if (params.specialty && params.specialty !== "All") search.set("specialty", params.specialty);
+  if (params.dayOfWeek) search.set("dayOfWeek", params.dayOfWeek);
+  if (params.availableOnly) search.set("availableOnly", "true");
+  if (params.page) search.set("page", String(params.page));
+  if (params.limit) search.set("limit", String(params.limit));
+  return getJson<SearchApiResponse>(`${API_BASE}/search?${search}`, signal);
+};
+
+export const fetchDoctor = async (id: string, signal?: AbortSignal) =>
+  (await getJson<{ data: Doctor }>(`${API_BASE}/doctors/${encodeURIComponent(id)}`, signal)).data;
+
+export const fetchTowns = () => getJson<TownsResponse>(`${API_BASE}/locations/towns`);
+
+export const fetchLive = (signal?: AbortSignal) => getJson<LiveResponse>(`${API_BASE}/live`, signal);
+
+let metaRequest: Promise<Meta> | null = null;
+
+export const fetchMeta = () => {
+  metaRequest ??= getJson<{ data: Meta }>(`${API_BASE}/meta`).then(
+    ({ data }) => data,
+    (err) => {
+      metaRequest = null;
+      throw err;
+    }
+  );
+  return metaRequest;
+};
+
+export const trackEvent = (type: StatEventType, establishmentId: string | undefined, doctorId?: string) => {
+  if (!establishmentId || typeof window === "undefined") return;
+  try {
+    fetch(EVENTS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(doctorId ? { type, establishmentId, doctorId } : { type, establishmentId }),
+      keepalive: true,
+      credentials: "omit",
+    }).catch(() => undefined);
+  } catch {}
+};
+
+export type ReportIssueType = "doc_unavailable" | "sched_change" | "no_longer_practices" | "info_incorrect" | "est_closed" | "other";
+
+export interface ReportInput {
+  doctorId?: string;
+  establishmentId?: string;
+  issueType: ReportIssueType;
+  issueTitle: string;
+  description: string;
+  reporterPhone?: string;
+}
+
+export const submitReport = async (input: ReportInput) => {
+  const res = await fetch(`${DIRECT_API}/reports`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(input),
+    credentials: "omit",
   });
-
-  if (!res.ok) {
-    throw new Error(`Failed to fetch doctors: ${res.statusText}`);
-  }
-
-  return res.json();
-}
-
-export async function fetchEstablishments(): Promise<Establishment[]> {
-  const url = `${getApiBaseUrl()}/establishments`;
-  const res = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Accept": "application/json",
-    },
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    throw new Error(`Failed to fetch establishments: ${res.statusText}`);
-  }
-
-  const json = await res.json();
-  return json.data || [];
-}
-
-export async function fetchDoctorById(id: string): Promise<Doctor | null> {
-  const url = `${getApiBaseUrl()}/doctors/${id}`;
-  const res = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Accept": "application/json",
-    },
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    if (res.status === 404) return null;
-    throw new Error(`Failed to fetch doctor: ${res.statusText}`);
-  }
-
-  const json = await res.json();
-  return json.data || null;
-}
-
-export async function fetchTowns(): Promise<{ data: Town[]; defaultLocation: (Omit<Town, "doctorCount" | "establishmentCount">) | null }> {
-  const res = await fetch(`${getApiBaseUrl()}/locations/towns`, { headers: { Accept: "application/json" } });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch towns: ${res.statusText}`);
-  }
-  return res.json();
-}
+  if (res.ok) return;
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  throw new ApiError(body?.error?.message ?? `Request failed (${res.status})`, res.status);
+};

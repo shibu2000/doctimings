@@ -11,21 +11,39 @@ type Location = typeof schema.practiceLocations.$inferSelect;
 const sessionKey = (s: Pick<Schedule, 'dayOfWeek' | 'startTime' | 'endTime' | 'practiceLocationId'>) =>
   `${s.dayOfWeek}|${s.startTime}|${s.endTime}|${s.practiceLocationId}`;
 
-export const findOverlap = (sessions: SessionInput[]) => {
+type Slot = Pick<Schedule, 'dayOfWeek' | 'startTime' | 'endTime'>;
+
+const overlaps = (a: Slot, b: Slot) =>
+  a.dayOfWeek === b.dayOfWeek && toMinutes(a.startTime) < toMinutes(b.endTime) && toMinutes(b.startTime) < toMinutes(a.endTime);
+
+export const findOverlap = (sessions: Slot[]) => {
   for (let i = 0; i < sessions.length; i++) {
     for (let j = i + 1; j < sessions.length; j++) {
-      const a = sessions[i];
-      const b = sessions[j];
-      if (
-        a.dayOfWeek === b.dayOfWeek &&
-        toMinutes(a.startTime) < toMinutes(b.endTime) &&
-        toMinutes(b.startTime) < toMinutes(a.endTime)
-      ) {
-        return a.dayOfWeek;
-      }
+      if (overlaps(sessions[i], sessions[j])) return sessions[i].dayOfWeek;
     }
   }
   return null;
+};
+
+export const clashesWithSitting = async (
+  db: Database,
+  doctorId: string,
+  establishmentId: string,
+  slot: Slot,
+  excludeId?: string
+) => {
+  const sameDay = await db
+    .select()
+    .from(schema.schedules)
+    .where(
+      and(
+        eq(schema.schedules.doctorId, doctorId),
+        eq(schema.schedules.establishmentId, establishmentId),
+        eq(schema.schedules.dayOfWeek, slot.dayOfWeek),
+        eq(schema.schedules.isActive, true)
+      )
+    );
+  return sameDay.some(s => s.id !== excludeId && overlaps(s, slot));
 };
 
 export const resolveRoom = (locations: Location[], id?: string) =>

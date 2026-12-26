@@ -5,7 +5,8 @@ import * as schema from '../db/schema.js';
 import { SearchQueryParams } from '../validators/searchValidator.js';
 import { sessionsOnDate } from '../lib/availability.js';
 import { validQuery } from '../lib/http.js';
-import { isPubliclyListed } from '../lib/access.js';
+import { isPubliclyListed, withoutContact } from '../lib/access.js';
+import { liveIndex, liveToday, publicLive } from '../lib/live.js';
 import { DAYS, Day, formatTo12Hour, istNow, nextDateFor } from '../lib/time.js';
 
 export const calculateHaversineDistanceKm = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
@@ -33,12 +34,14 @@ export const searchController = {
     const targetDate = targetDay === today.dayOfWeek ? today.date : nextDateFor(targetDay, today.date);
 
     const db = getDb();
-    const [doctorsList, establishmentsList, schedulesList, overridesList] = await Promise.all([
+    const [doctorsList, establishmentsList, schedulesList, overridesList, liveList] = await Promise.all([
       db.select().from(schema.doctors),
       db.select().from(schema.establishments),
       db.select().from(schema.schedules),
-      db.select().from(schema.scheduleOverrides).where(gte(schema.scheduleOverrides.date, today.date))
+      db.select().from(schema.scheduleOverrides).where(gte(schema.scheduleOverrides.date, today.date)),
+      liveToday(today.date)
     ]);
+    const liveByDoctor = liveIndex(liveList);
     const establishmentMap = new Map(establishmentsList.filter(e => e.isActive).map(e => [e.id, e]));
 
     let candidates = doctorsList.filter(isPubliclyListed);
@@ -77,17 +80,21 @@ export const searchController = {
         }
       }
 
-      const schedules = schedulesList.filter(s => s.doctorId === doctor.id && s.isActive);
-      const overrides = overridesList.filter(o => o.doctorId === doctor.id).map(({ internalNote: _, ...o }) => o);
-      const day = sessionsOnDate(targetDate, schedules, overridesList.filter(o => o.doctorId === doctor.id));
+      const listed = (row: { doctorId: string; establishmentId: string }) =>
+        row.doctorId === doctor.id && establishmentMap.has(row.establishmentId);
+      const schedules = schedulesList.filter(s => s.isActive && listed(s));
+      const doctorOverrides = overridesList.filter(listed);
+      const overrides = doctorOverrides.map(({ internalNote: _, ...o }) => o);
+      const day = sessionsOnDate(targetDate, schedules, doctorOverrides);
 
       return {
-        ...doctor,
+        ...withoutContact(doctor),
         distanceKm,
         primaryEstablishment,
         affiliatedEstablishments: affiliatedEsts,
         schedules,
         overrides,
+        live: (liveByDoctor.get(doctor.id) ?? []).filter(listed).map(publicLive),
         todayAvailability: {
           isAvailable: day.sessions.length > 0,
           status: day.sessions.length

@@ -1,363 +1,156 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import {
-  User,
-  Stethoscope,
-  FileCheck,
-  Phone,
-  Clock,
-  Building2,
-  CheckCircle2,
-  Plus,
-} from 'lucide-react-native';
-import { Header } from '../../components/Header';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Spacing, Typography, Radius } from '../../constants/theme';
+import { Building2, EyeOff, FileCheck, GraduationCap, Mail, Phone, ShieldCheck, User } from 'lucide-react-native';
+import { Screen } from '../../components/Screen';
+import { Card, CardHeader } from '../../components/Card';
+import { TextField } from '../../components/TextField';
+import { Chip } from '../../components/Chip';
+import { Button } from '../../components/Button';
+import { Notice } from '../../components/Notice';
+import { Colors, Spacing, Typography } from '../../constants/theme';
 import { usePartner } from '../../store/PartnerContext';
+import { useSpecialties } from '../../hooks/useMeta';
 import { api } from '../../services/api';
-import { DoctorSpecialty } from '../../types';
 
-const COMMON_SPECIALTIES: DoctorSpecialty[] = [
-  'General Medicine',
-  'Pediatrics',
-  'Dermatology',
-  'Orthopedics',
-  'Gynecology & Obs',
-  'Cardiology',
-  'ENT',
-  'Ophthalmology',
-];
+type Field = 'fullName' | 'specialty' | 'qualifications' | 'experienceYears' | 'registrationNumber' | 'council' | 'primaryPhone' | 'email';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const withTitle = (name: string) => (/^dr\.?\s/i.test(name) ? name.replace(/^dr\.?\s*/i, 'Dr. ') : `Dr. ${name}`);
 
 export default function AddDoctorScreen() {
   const router = useRouter();
   const { currentEstablishment, refreshDoctors } = usePartner();
+  const specialties = useSpecialties();
+  const [form, setForm] = useState<Record<Field, string>>({
+    fullName: '',
+    specialty: '',
+    qualifications: '',
+    experienceYears: '',
+    registrationNumber: '',
+    council: '',
+    primaryPhone: '',
+    email: '',
+  });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [fullName, setFullName] = useState('');
-  const [specialty, setSpecialty] = useState<string>('General Medicine');
-  const [qualifications, setQualifications] = useState('MBBS, MD');
-  const [experienceYears, setExperienceYears] = useState('8');
-  const [regNumber, setRegNumber] = useState('WBMC-');
-  const [council, setCouncil] = useState('West Bengal Medical Council');
-  const [phone, setPhone] = useState('+91 ');
-  const [fee, setFee] = useState('300');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const set = (key: Field) => (value: string) => {
+    setForm(f => ({ ...f, [key]: value }));
+    if (errors[key]) setErrors(e => ({ ...e, [key]: undefined }));
+  };
 
-  const handleSubmit = async () => {
-    if (!fullName.trim() || !specialty.trim() || !regNumber.trim()) {
-      Alert.alert('Required Fields', 'Please provide the doctor full name, specialty, and registration number.');
+  const validate = () => {
+    const next: Partial<Record<Field, string>> = {};
+    if (form.fullName.trim().length < 2) next.fullName = 'Enter the doctor’s full name.';
+    if (!form.specialty) next.specialty = 'Choose a specialty.';
+    if (form.experienceYears && Number(form.experienceYears) > 65) next.experienceYears = 'Up to 65 years.';
+    if (form.email.trim() && !EMAIL.test(form.email.trim())) next.email = 'Enter a valid email address or leave it empty.';
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const submit = async () => {
+    setFailure(null);
+    if (!validate() || !currentEstablishment) return;
+    setSubmitting(true);
+    const res = await api.createDoctor({
+      fullName: withTitle(form.fullName.trim()),
+      specialty: form.specialty,
+      qualifications: form.qualifications.trim(),
+      experienceYears: form.experienceYears ? Number(form.experienceYears) : undefined,
+      registrationNumber: form.registrationNumber.trim(),
+      council: form.registrationNumber.trim() ? form.council.trim() : '',
+      primaryPhone: form.primaryPhone.trim(),
+      email: form.email.trim(),
+      affiliatedEstablishmentIds: [currentEstablishment.id],
+    });
+    if (!res.success || !res.data) {
+      setSubmitting(false);
+      setFailure(res.error?.message || 'Not saved. Please try again.');
       return;
     }
-
-    if (!currentEstablishment) {
-      Alert.alert('Error', 'No active establishment selected.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const res = await api.createDoctor({
-        fullName: fullName.trim().startsWith('Dr.') ? fullName.trim() : `Dr. ${fullName.trim()}`,
-        specialty,
-        qualifications: qualifications.trim() || 'MBBS',
-        experienceYears: parseInt(experienceYears, 10) || 5,
-        registrationNumber: regNumber.trim(),
-        council: council.trim(),
-        primaryPhone: phone.trim(),
-        consultationFee: parseInt(fee, 10) || 300,
-        affiliatedEstablishmentIds: [currentEstablishment.id],
-      });
-
-      if (res.success) {
-        Alert.alert('Doctor Added', `${fullName} has been added to your clinic roster.`);
-        await refreshDoctors();
-        router.back();
-      } else {
-        Alert.alert('Not saved', res.error?.message || 'Please try again.');
-      }
-    } catch {
-      Alert.alert('Not saved', 'No internet connection. Please try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    await refreshDoctors();
+    setSubmitting(false);
+    router.replace(`/doctor/schedule/${res.data.id}`);
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}
-      >
-        <Header title="Add Doctor" subtitle="Affiliate doctor to counter desk" showBack backLabel="Doctors" />
+    <Screen title="Add doctor" subtitle={currentEstablishment?.name} keyboard>
+      <Notice icon={Building2} message={`The doctor will be added to ${currentEstablishment?.name ?? 'this establishment'}. Next you’ll set their weekly timing.`} />
 
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {/* Establishment Context */}
-        <View style={styles.establishmentBanner}>
-          <Building2 size={16} color={Colors.primary} />
-          <Text style={styles.estBannerText}>
-            Affiliating to: <Text style={{ fontWeight: '700' }}>{currentEstablishment?.name}</Text>
-          </Text>
+      <Card style={styles.card}>
+        <CardHeader title="Profile" />
+        <TextField label="Full name" icon={User} value={form.fullName} onChangeText={set('fullName')} placeholder="Doctor’s full name" autoCapitalize="words" maxLength={150} error={errors.fullName} />
+        <View style={styles.group}>
+          <Text style={styles.label}>Specialty</Text>
+          <View style={styles.chips}>
+            {specialties.map(spec => (
+              <Chip key={spec} label={spec} selected={form.specialty === spec} onPress={() => set('specialty')(spec)} />
+            ))}
+          </View>
+          {errors.specialty ? <Text style={styles.error}>{errors.specialty}</Text> : null}
         </View>
+        <TextField label="Qualifications" icon={GraduationCap} value={form.qualifications} onChangeText={set('qualifications')} placeholder="e.g. MBBS, MD (Medicine)" maxLength={255} />
+        <TextField
+          label="Experience in years"
+          value={form.experienceYears}
+          onChangeText={v => set('experienceYears')(v.replace(/[^0-9]/g, ''))}
+          keyboardType="number-pad"
+          maxLength={2}
+          placeholder="Optional"
+          error={errors.experienceYears}
+        />
+      </Card>
 
-        {/* Doctor Details Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Doctor Identity</Text>
+      <Card style={styles.card}>
+        <CardHeader title="Registration" icon={ShieldCheck} />
+        <TextField
+          label="Medical registration number"
+          icon={FileCheck}
+          value={form.registrationNumber}
+          onChangeText={set('registrationNumber')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={100}
+          hint="Helps DocTimings verify the doctor faster."
+        />
+        {form.registrationNumber.trim() ? (
+          <TextField label="Medical council" value={form.council} onChangeText={set('council')} placeholder="e.g. West Bengal Medical Council" maxLength={150} />
+        ) : null}
+      </Card>
 
-          {/* Full Name */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>
-              Doctor Full Name <Text style={{ color: Colors.error }}>*</Text>
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Dr. Bikash Roy"
-              placeholderTextColor={Colors.textMuted}
-              value={fullName}
-              onChangeText={setFullName}
-            />
-          </View>
+      <Card style={styles.card}>
+        <CardHeader title="Private contact" icon={EyeOff} />
+        <Text style={styles.muted}>Only DocTimings and your team see these. They are never shown to patients.</Text>
+        <TextField label="Phone (optional)" icon={Phone} value={form.primaryPhone} onChangeText={set('primaryPhone')} keyboardType="phone-pad" maxLength={30} />
+        <TextField
+          label="Email (optional)"
+          icon={Mail}
+          value={form.email}
+          onChangeText={set('email')}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={150}
+          error={errors.email}
+        />
+      </Card>
 
-          {/* Specialty */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Specialty</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.specialtyChipsRow}
-            >
-              {COMMON_SPECIALTIES.map((spec) => (
-                <TouchableOpacity
-                  key={spec}
-                  style={[
-                    styles.specialtyChip,
-                    specialty === spec && styles.specialtyChipSelected,
-                  ]}
-                  onPress={() => setSpecialty(spec)}
-                >
-                  <Text
-                    style={[
-                      styles.specialtyChipText,
-                      specialty === spec && styles.specialtyChipTextSelected,
-                    ]}
-                  >
-                    {spec}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* Qualifications & Experience */}
-          <View style={styles.row}>
-            <View style={{ flex: 2 }}>
-              <Text style={styles.inputLabel}>Qualifications</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. MBBS, MD"
-                placeholderTextColor={Colors.textMuted}
-                value={qualifications}
-                onChangeText={setQualifications}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.inputLabel}>Exp (Yrs)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="8"
-                keyboardType="numeric"
-                value={experienceYears}
-                onChangeText={setExperienceYears}
-              />
-            </View>
-          </View>
-
-          {/* Registration Number */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>
-              WBMC Registration Number <Text style={{ color: Colors.error }}>*</Text>
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. WBMC-49201"
-              placeholderTextColor={Colors.textMuted}
-              value={regNumber}
-              onChangeText={setRegNumber}
-              autoCapitalize="characters"
-            />
-          </View>
-
-          {/* Registration Council */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Registration Council</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="West Bengal Medical Council"
-              placeholderTextColor={Colors.textMuted}
-              value={council}
-              onChangeText={setCouncil}
-            />
-          </View>
-
-          {/* Phone */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Doctor Contact Phone</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="+91 98320 00000"
-              placeholderTextColor={Colors.textMuted}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-            />
-          </View>
-
-          {/* Fee */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Consultation Fee (₹)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="300"
-              placeholderTextColor={Colors.textMuted}
-              value={fee}
-              onChangeText={setFee}
-              keyboardType="numeric"
-            />
-          </View>
-        </View>
-
-        {/* Submit Button */}
-        <TouchableOpacity
-          style={[styles.submitButton, isSubmitting && { opacity: 0.6 }]}
-          onPress={handleSubmit}
-          disabled={isSubmitting}
-          activeOpacity={0.8}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <Plus size={18} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>Add Doctor to Roster</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </ScrollView>
-    </KeyboardAvoidingView>
-    </SafeAreaView>
+      <Text style={styles.muted}>New doctors are reviewed by DocTimings before they appear in patient search.</Text>
+      {failure ? <Notice tone="error" message={failure} /> : null}
+      <Button label="Add doctor and set timing" onPress={submit} loading={submitting} fullWidth />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-  establishmentBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.primaryLight,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-  },
-  estBannerText: {
-    ...Typography.bodySm,
-    color: Colors.primaryDark,
-  },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: Spacing.md,
-  },
-  cardTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  inputGroup: {
-    gap: 6,
-  },
-  inputLabel: {
-    ...Typography.labelMd,
-    color: Colors.textPrimary,
-  },
-  input: {
-    backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    height: 46,
-    ...Typography.bodyMd,
-    color: Colors.textPrimary,
-  },
-  specialtyChipsRow: {
-    gap: Spacing.xs,
-    paddingVertical: 4,
-  },
-  specialtyChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  specialtyChipSelected: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
-  },
-  specialtyChipText: {
-    ...Typography.labelSm,
-    color: Colors.textSecondary,
-  },
-  specialtyChipTextSelected: {
-    color: Colors.primaryDark,
-    fontWeight: '700',
-  },
-  row: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  submitButton: {
-    backgroundColor: Colors.primary,
-    height: 48,
-    borderRadius: Radius.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-    marginTop: Spacing.sm,
-  },
-  submitButtonText: {
-    ...Typography.labelLg,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
+  card: { gap: Spacing.md },
+  group: { gap: 6 },
+  label: { ...Typography.labelMd, color: Colors.textPrimary },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  error: { ...Typography.bodySm, color: Colors.errorText },
+  muted: { ...Typography.bodySm, color: Colors.textSecondary },
 });

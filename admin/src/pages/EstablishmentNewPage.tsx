@@ -14,12 +14,12 @@ export const EstablishmentNewPage = () => {
 
   return (
     <>
-      <PageHeader title="Add establishment" back={{ to: '/establishments', label: 'Establishments' }} />
+      <PageHeader title="Add establishment" subtitle="Where patients can find doctors. Only the name, address, PIN and map location are required." back={{ to: '/establishments', label: 'Establishments' }} />
       <Card className="max-w-3xl">
         <div className="p-5">
           <EstablishmentForm formId="establishment" onSubmit={input => create.mutate(input)} />
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+        <div className="flex justify-end gap-2 border-t border-soft px-5 py-4">
           <Button variant="outline" onClick={() => navigate('/establishments')}>
             Cancel
           </Button>

@@ -2,17 +2,51 @@
 
 @theme {
   --font-sans: 'Noto Sans', 'Noto Sans Bengali', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-primary: #0F766E;
+  --color-primary-dark: #115E59;
+  --color-primary-soft: #CCFBF1;
+  --color-primary-tint: #F0FDFA;
+  --color-canvas: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-soft: #F1F5F9;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+  --color-ink: #0F172A;
+  --color-muted: #475569;
+  --color-subtle: #64748B;
+  --color-faint: #94A3B8;
+  --color-success: #16A34A;
+  --color-success-soft: #DCFCE7;
+  --color-success-ink: #166534;
+  --color-warning: #D97706;
+  --color-warning-soft: #FEF3C7;
+  --color-warning-ink: #92400E;
+  --color-danger: #DC2626;
+  --color-danger-soft: #FEE2E2;
+  --color-danger-ink: #991B1B;
+  --color-info: #2563EB;
+  --color-info-soft: #DBEAFE;
+  --color-info-ink: #1E40AF;
+  --color-unknown: #64748B;
 }
 
 :root {
-  color: #0f172a;
-  background-color: #f8fafc;
+  color: var(--color-ink);
+  background-color: var(--color-canvas);
   -webkit-font-smoothing: antialiased;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+}
+
+@layer base {
+  :where(a, button, [role='tab'], summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 input[type='time']::-webkit-calendar-picker-indicator,

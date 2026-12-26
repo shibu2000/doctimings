@@ -17,7 +17,7 @@ beforeAll(async () => {
     { id: 'USR-STAFF-TEST', name: 'Test Staff', email: 'staff-test@example.com', phone: '9000000002', passwordHash: 'x', role: 'Staff', status: 'Active', updatedAt: past },
     { id: 'USR-PATIENT-TEST', name: 'Test Patient', email: 'patient-test@example.com', phone: '9000000003', passwordHash: 'x', role: 'Patient', status: 'Active', updatedAt: past }
   ]);
-  await local.db.update(schema.users).set({ updatedAt: past });
+  await local.db.update(schema.users).set({ updatedAt: past, tokensValidAfter: past });
 });
 
 afterAll(async () => {

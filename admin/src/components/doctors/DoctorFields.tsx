@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { DoctorInput } from '../../lib/api';
-import { LANGUAGES, SPECIALTIES } from '../../lib/constants';
+import { LANGUAGES } from '../../lib/constants';
+import { useMeta } from '../../lib/meta';
 import type { Doctor } from '../../lib/types';
 import { cn } from '../../lib/cn';
 import { SelectInput, TextInput } from '../ui/Field';
@@ -66,6 +67,8 @@ interface Props {
 
 export const DoctorFields = ({ value, onChange, errors, autoFocus }: Props) => {
   const [showMore, setShowMore] = useState(Boolean(value.registrationNumber || value.email || value.experienceYears));
+  const { specialties } = useMeta();
+  const specialtyOptions = value.specialty && !specialties.includes(value.specialty) ? [value.specialty, ...specialties] : specialties;
   const set = <K extends keyof DoctorDraft>(key: K, v: DoctorDraft[K]) => onChange({ ...value, [key]: v });
 
   return (
@@ -76,7 +79,7 @@ export const DoctorFields = ({ value, onChange, errors, autoFocus }: Props) => {
           <option value="" disabled>
             Choose…
           </option>
-          {SPECIALTIES.map(s => (
+          {specialtyOptions.map(s => (
             <option key={s}>{s}</option>
           ))}
         </SelectInput>
@@ -86,7 +89,7 @@ export const DoctorFields = ({ value, onChange, errors, autoFocus }: Props) => {
         <TextInput label="Phone" type="tel" value={value.primaryPhone} onChange={e => set('primaryPhone', e.target.value)} placeholder="Optional" />
       </div>
       <fieldset>
-        <legend className="text-sm font-medium text-slate-700 mb-1.5">Languages spoken</legend>
+        <legend className="text-sm font-medium text-muted mb-1.5">Languages spoken</legend>
         <div className="flex flex-wrap gap-1.5">
           {LANGUAGES.map(l => {
             const on = value.languages.includes(l);
@@ -96,7 +99,7 @@ export const DoctorFields = ({ value, onChange, errors, autoFocus }: Props) => {
                 type="button"
                 aria-pressed={on}
                 onClick={() => set('languages', on ? value.languages.filter(x => x !== l) : [...value.languages, l])}
-                className={cn('h-8 px-3 rounded-full text-sm border', on ? 'bg-teal-700 border-teal-700 text-white' : 'border-slate-300 text-slate-700 hover:border-teal-600')}
+                className={cn('h-8 px-3 rounded-full text-sm border', on ? 'bg-primary border-primary text-white' : 'border-border-strong text-muted hover:border-primary')}
               >
                 {l}
               </button>
@@ -104,7 +107,7 @@ export const DoctorFields = ({ value, onChange, errors, autoFocus }: Props) => {
           })}
         </div>
       </fieldset>
-      <button type="button" onClick={() => setShowMore(v => !v)} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
+      <button type="button" onClick={() => setShowMore(v => !v)} className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink">
         <ChevronDown className={cn('w-4 h-4 transition-transform', showMore && 'rotate-180')} />
         Registration, experience and email (optional)
       </button>

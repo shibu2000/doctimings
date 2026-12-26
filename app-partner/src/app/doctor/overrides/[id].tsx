@@ -1,671 +1,405 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Modal,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  Clock,
-  Calendar,
-  Plus,
-  Trash2,
-  Info,
-  X,
-  AlertCircle,
-  Eye,
-  CheckCircle2,
-  AlertTriangle,
-} from 'lucide-react-native';
-import { Header } from '../../../components/Header';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { CalendarOff, CalendarPlus, ChevronDown, ChevronUp, Clock, Eye, Plus, Radio, Timer, Trash2, UserX } from 'lucide-react-native';
+import { Screen } from '../../../components/Screen';
+import { Card, CardHeader, SectionLabel } from '../../../components/Card';
+import { Button } from '../../../components/Button';
+import { Chip } from '../../../components/Chip';
+import { Notice } from '../../../components/Notice';
+import { Sheet } from '../../../components/Sheet';
+import { TextField } from '../../../components/TextField';
 import { StatusBadge } from '../../../components/StatusBadge';
-import { Colors, Spacing, Typography, Radius } from '../../../constants/theme';
+import { EmptyState } from '../../../components/EmptyState';
+import { LoadingState } from '../../../components/LoadingState';
+import { TimeField } from '../../../components/TimeField';
+import { DateChips } from '../../../components/DateChips';
+import { Colors, Radius, Spacing, TAP_TARGET, Typography } from '../../../constants/theme';
 import { usePartner } from '../../../store/PartnerContext';
+import { useRosterDoctor } from '../../../hooks/useRosterDoctor';
 import { api } from '../../../services/api';
-import { OverrideType } from '../../../types';
-import { todayInIndia } from '../../../utils/date';
+import { DoctorScheduleSlot, TemporaryOverride } from '../../../types';
+import { formatDayLabel, formatFullDate as fullDate, formatRange, shiftTime, toMinutes, todayInIndia } from '../../../utils/date';
+import { doctorSlots, regularSessionsOn, weeklySummary } from '../../../utils/schedule';
+
+type Kind = 'unavailable' | 'delay' | 'changed' | 'additional';
+
+const DELAYS = [15, 30, 45, 60];
+
+const KINDS: { kind: Kind; title: string; hint: string; needsSession: boolean; icon: typeof Clock; color: string }[] = [
+  { kind: 'unavailable', title: 'Not available', hint: 'Cancel the session for the day', needsSession: false, icon: CalendarOff, color: Colors.error },
+  { kind: 'delay', title: 'Later start', hint: 'Plan to start the regular session later on this date', needsSession: true, icon: Timer, color: Colors.warningText },
+  { kind: 'changed', title: 'Different hours', hint: 'Sit at other times instead of the regular session', needsSession: true, icon: Clock, color: Colors.warningText },
+  { kind: 'additional', title: 'Extra session', hint: 'Add a session on top of the regular ones', needsSession: false, icon: CalendarPlus, color: Colors.successText },
+];
+
+const describe = (o: TemporaryOverride) => {
+  const window = o.startTime && o.endTime ? formatRange(o.startTime, o.endTime) : '';
+  if (o.overrideType === 'unavailable') return { status: 'not_available' as const, label: 'Not available', patient: 'Not available on this day' };
+  if (o.overrideType === 'additional') return { status: 'scheduled_today' as const, label: 'Extra session', patient: `Extra session ${window}` };
+  return { status: 'delayed' as const, label: 'Changed hours', patient: `Sitting ${window} instead of regular hours` };
+};
 
 export default function TemporaryChangesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { rosterDoctors, currentEstablishment, overrides, refreshOverrides } = usePartner();
+  const { currentEstablishment, schedules, overrides, isDoctor, liveSittings, canUseLive, refreshOverrides, refreshDoctors } = usePartner();
+  const { doctor, isLoading } = useRosterDoctor(id);
+  const today = todayInIndia();
 
-  const doctor = rosterDoctors.find((d) => d.id === id) || (rosterDoctors.length > 0 ? rosterDoctors[0] : null);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<Kind>('unavailable');
+  const [date, setDate] = useState(today);
+  const [delay, setDelay] = useState(30);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [showPast, setShowPast] = useState(false);
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [overrideType, setOverrideType] = useState<OverrideType>('unavailable');
-  const [overrideDate, setOverrideDate] = useState(todayInIndia());
-  const [delayMinutes, setDelayMinutes] = useState('45');
-  const [publicReason, setPublicReason] = useState('Attending emergency seminar');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const slots = useMemo(
+    () => (doctor && currentEstablishment ? doctorSlots(schedules, doctor.id, currentEstablishment.id) : []),
+    [schedules, doctor, currentEstablishment]
+  );
+  const mine = useMemo(
+    () => overrides.filter(o => o.doctorId === doctor?.id && o.establishmentId === currentEstablishment?.id),
+    [overrides, doctor?.id, currentEstablishment?.id]
+  );
+  const upcoming = useMemo(() => mine.filter(o => o.overrideDate >= today).sort((a, b) => a.overrideDate.localeCompare(b.overrideDate)), [mine, today]);
+  const past = useMemo(() => mine.filter(o => o.overrideDate < today).sort((a, b) => b.overrideDate.localeCompare(a.overrideDate)), [mine, today]);
 
-  const doctorOverrides = overrides.filter((o) => o.doctorId === doctor?.id);
+  if (isLoading) {
+    return (
+      <Screen title="Changes & leave" scroll={false}>
+        <LoadingState fill />
+      </Screen>
+    );
+  }
 
-  const handleCreateOverride = async () => {
-    if (!doctor || !currentEstablishment) return;
+  if (!doctor || !currentEstablishment) {
+    return (
+      <Screen title="Changes & leave">
+        <EmptyState
+            icon={UserX}
+            title="Doctor not found"
+            message="This doctor is not on the roster of the selected establishment."
+            actionLabel="Try again"
+            onAction={refreshDoctors}
+            secondaryLabel="Back to doctors"
+          onSecondary={() => router.replace(isDoctor ? '/(tabs)' : '/(tabs)/doctors')}
+        />
+      </Screen>
+    );
+  }
 
-    if (!overrideDate.trim()) {
-      Alert.alert('Date Required', 'Please enter the override date (YYYY-MM-DD).');
-      return;
-    }
+  const sessionsThatDay = regularSessionsOn(slots, date);
+  const session: DoctorScheduleSlot | undefined = sessionsThatDay.find(s => s.id === sessionId) ?? sessionsThatDay[0];
+  const delayed = session ? { start: shiftTime(session.startTime, delay), end: shiftTime(session.endTime, delay) } : null;
+  const liveAllowed = canUseLive(currentEstablishment.id);
+  const liveToday = liveAllowed && liveSittings.some(s => s.doctorId === doctor.id && s.establishmentId === currentEstablishment.id);
+  const delayIsLive = (iso: string) => liveAllowed && iso === today;
+  const replacesExisting = kind !== 'additional' && mine.some(o => o.overrideDate === date && o.overrideType !== 'additional');
 
-    setIsSubmitting(true);
-    try {
-      const res = await api.createOverride({
-        doctorId: doctor.id,
-        establishmentId: currentEstablishment.id,
-        overrideDate,
-        overrideType,
-        note: publicReason,
-        delayMinutes: overrideType === 'changed' ? parseInt(delayMinutes, 10) || 30 : undefined,
-      });
-
-      if (res.success) {
-        Alert.alert('Temporary Change Published', 'Patients searching DocTimings will see this schedule change.');
-        await refreshOverrides();
-        setIsModalOpen(false);
-      } else {
-        Alert.alert('Not saved', res.error?.message || 'Please try again.');
-      }
-    } catch {
-      Alert.alert('Not saved', 'No internet connection. Please try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
+  const openForm = () => {
+    setKind('unavailable');
+    setDate(today);
+    setDelay(30);
+    setSessionId(null);
+    setStart('');
+    setEnd('');
+    setReason('');
+    setProblem(null);
+    setOpen(true);
   };
 
-  const handleDeleteOverride = (overrideId: string) => {
-    Alert.alert(
-      'Remove Temporary Override',
-      'This will restore regular weekly consultation timing for that date.',
-      [
-        { text: 'Keep', style: 'cancel' },
-        {
-          text: 'Restore Regular Timing',
-          style: 'destructive',
-          onPress: async () => {
-            const res = await api.deleteOverride(overrideId);
-            if (!res.success) {
-              Alert.alert('Not saved', res.error?.message || 'Please try again.');
-              return;
-            }
-            await refreshOverrides();
-            Alert.alert('Restored', 'Regular schedule resumed for that date.');
-          },
+  const pickDate = (iso: string) => {
+    setProblem(null);
+    setDate(iso);
+    setSessionId(null);
+    if ((kind === 'delay' || kind === 'changed') && regularSessionsOn(slots, iso).length === 0) setKind('additional');
+    else if (kind === 'delay' && delayIsLive(iso)) setKind('unavailable');
+  };
+
+  const defaultReason = () => {
+    if (kind === 'unavailable') return 'Not available on this day';
+    if (kind === 'delay') return `Starting about ${delay} minutes later than usual`;
+    if (kind === 'additional') return 'Extra session';
+    return 'Timing changed for this day';
+  };
+
+  const validate = () => {
+    if (date < today) return 'Choose today or a later date.';
+    if (kind === 'delay' && delayIsLive(date)) return 'For today, use Running late in Live now so patients see it instantly.';
+    if ((kind === 'delay' || kind === 'changed') && !session) return 'There is no regular session on this day. Add an extra session instead.';
+    if (kind === 'delay' && (!delayed?.start || !delayed.end)) return 'This delay would run past midnight. Choose a shorter delay.';
+    if (kind === 'changed' || kind === 'additional') {
+      if (!start || !end) return 'Choose both a start and an end time.';
+      if (toMinutes(end) <= toMinutes(start)) return 'End time must be after the start time.';
+      if (kind === 'additional') {
+        const clash = sessionsThatDay.find(s => toMinutes(s.startTime) < toMinutes(end) && toMinutes(start) < toMinutes(s.endTime));
+        if (clash) return `This overlaps the regular session ${formatRange(clash.startTime, clash.endTime)}. Use "Different hours" instead.`;
+      }
+    }
+    const trimmed = reason.trim();
+    if (trimmed && trimmed.length < 3) return 'Make the note for patients a little longer, or leave it empty.';
+    return null;
+  };
+
+  const save = async () => {
+    const issue = validate();
+    if (issue) {
+      setProblem(issue);
+      return;
+    }
+    setSaving(true);
+    const times =
+      kind === 'delay' ? { startTime: delayed!.start!, endTime: delayed!.end! } : kind === 'unavailable' ? {} : { startTime: start, endTime: end };
+    const res = await api.createOverride({
+      doctorId: doctor.id,
+      establishmentId: currentEstablishment.id,
+      date,
+      overrideType: kind === 'delay' ? 'changed' : kind,
+      publicReason: reason.trim() || defaultReason(),
+      ...times,
+    });
+    setSaving(false);
+    if (!res.success) {
+      setProblem(res.error?.message || 'Not saved. Please try again.');
+      return;
+    }
+    setOpen(false);
+    await refreshOverrides();
+  };
+
+  const remove = (o: TemporaryOverride) =>
+    Alert.alert('Remove this change?', `Regular timing will apply on ${fullDate(o.overrideDate)}.`, [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          const res = await api.deleteOverride(o.id);
+          if (!res.success) Alert.alert('Not saved', res.error?.message || 'Please try again.');
+          await refreshOverrides();
         },
-      ]
+      },
+    ]);
+
+  const renderItem = (o: TemporaryOverride, editable: boolean) => {
+    const info = describe(o);
+    const regular = regularSessionsOn(slots, o.overrideDate);
+    return (
+      <Card key={o.id} style={[styles.item, !editable && styles.itemPast]}>
+        <View style={styles.itemTop}>
+          <View style={styles.flex}>
+            <Text style={styles.itemDate}>{formatDayLabel(o.overrideDate, today)}</Text>
+            <Text style={styles.muted}>{fullDate(o.overrideDate)}</Text>
+          </View>
+          <StatusBadge status={info.status} label={info.label} />
+        </View>
+        <Text style={styles.body}>Regular: {regular.length ? regular.map(s => formatRange(s.startTime, s.endTime)).join(', ') : 'no session that day'}</Text>
+        {o.overrideType !== 'unavailable' && o.startTime && o.endTime ? (
+          <Text style={styles.body}>
+            {o.overrideType === 'additional' ? 'Extra' : 'New'}: <Text style={styles.bold}>{formatRange(o.startTime, o.endTime)}</Text>
+          </Text>
+        ) : null}
+        {o.note ? <Text style={styles.body}>Note: {o.note}</Text> : null}
+        {editable ? (
+          <View style={styles.preview}>
+            <Eye size={14} color={Colors.primary} />
+            <Text style={[styles.body, styles.flex]}>
+              Patients see: <Text style={styles.bold}>{info.patient}</Text>
+            </Text>
+          </View>
+        ) : null}
+        {editable ? (
+          <Button
+            label="Remove change"
+            icon={Trash2}
+            variant="ghost"
+            size="sm"
+            onPress={() => remove(o)}
+            style={styles.remove}
+            accessibilityLabel={`Remove change on ${fullDate(o.overrideDate)}`}
+          />
+        ) : null}
+      </Card>
     );
   };
 
+  const regularSummary = weeklySummary(slots);
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <Header
-        title="Temporary Changes"
-        subtitle={doctor ? `${doctor.fullName} · Specific Date Overrides` : 'Schedule overrides'}
-        showBack
-        backLabel={doctor?.fullName ? doctor.fullName.split(' ')[0] : 'Doctor'}
-      />
-
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {/* Screen Context Card */}
-        <View style={styles.card}>
-          <Text style={styles.estName}>
-            {currentEstablishment?.name}
+    <Screen
+      title="Changes & leave"
+      subtitle={`${doctor.fullName} · ${currentEstablishment.name}`}
+      overlay={
+        <Sheet visible={open} title="Add a change" subtitle={doctor.fullName} onClose={() => setOpen(false)}>
+          <DateChips label="Date" value={date} onChange={pickDate} />
+          <Text style={styles.muted}>
+            {sessionsThatDay.length
+              ? `Regular on ${formatDayLabel(date, today)}: ${sessionsThatDay.map(s => formatRange(s.startTime, s.endTime)).join(', ')}`
+              : `No regular session on ${formatDayLabel(date, today)}.`}
           </Text>
-          <Text style={styles.estAddress}>
-            {currentEstablishment?.subDistrict}, {currentEstablishment?.district} · Chamber 1
-          </Text>
-        </View>
 
-        {/* How It Works Explainer Card */}
-        <View style={styles.explainerCard}>
-          <View style={styles.explainerHeader}>
-            <Info size={18} color={Colors.primary} />
-            <Text style={styles.explainerTitle}>How temporary changes work</Text>
-          </View>
-          <Text style={styles.explainerDesc}>
-            A temporary change overrides the regular weekly schedule for a single specific date only. Regular weekly timings resume automatically after.
-          </Text>
-          <View style={styles.examplePill}>
-            <Text style={styles.exampleText}>Regular: Thu 5:00–7:00 PM</Text>
-            <Text style={styles.exampleArrow}>→</Text>
-            <Text style={styles.exampleChange}>28 Sep: Unavailable</Text>
-          </View>
-        </View>
-
-        {/* Primary Trigger CTA */}
-        <TouchableOpacity
-          style={styles.addOverrideBtn}
-          onPress={() => setIsModalOpen(true)}
-          activeOpacity={0.8}
-        >
-          <Plus size={18} color="#FFFFFF" />
-          <Text style={styles.addOverrideBtnText}>+ Add Temporary Change</Text>
-        </TouchableOpacity>
-
-        {/* Upcoming Overrides List */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>UPCOMING DATE OVERRIDES</Text>
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{doctorOverrides.length}</Text>
-          </View>
-        </View>
-
-        {doctorOverrides.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Calendar size={36} color={Colors.textMuted} />
-            <Text style={styles.emptyTitle}>No temporary overrides active</Text>
-            <Text style={styles.emptyDesc}>
-              {doctor?.fullName || 'The doctor'} is following their regular weekly schedule with no reported leaves or delays.
-            </Text>
-          </View>
-        ) : (
-          doctorOverrides.map((ovr) => {
-            const isUnavailable = ovr.overrideType === 'unavailable';
-            const isDelayed = ovr.overrideType === 'changed';
-
-            return (
-              <View key={ovr.id} style={styles.overrideCard}>
-                <View style={styles.cardTop}>
-                  <View>
-                    <Text style={styles.dateText}>{ovr.overrideDate}</Text>
-                    <Text style={styles.dateSub}>Regular slot affected</Text>
+          <View style={styles.group}>
+            <Text style={styles.label}>What is changing?</Text>
+            {KINDS.map(k => {
+              const liveOnly = k.kind === 'delay' && delayIsLive(date);
+              const disabled = (k.needsSession && sessionsThatDay.length === 0) || liveOnly;
+              const on = kind === k.kind;
+              const hint = liveOnly ? 'For today, use Running late in Live now' : disabled ? 'No regular session on this day' : k.hint;
+              return (
+                <TouchableOpacity
+                  key={k.kind}
+                  style={[styles.kind, on && styles.kindOn, disabled && styles.disabled]}
+                  onPress={() => {
+                    setProblem(null);
+                    setKind(k.kind);
+                  }}
+                  disabled={disabled}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on, disabled }}
+                  accessibilityLabel={`${k.title}. ${hint}`}
+                >
+                  <k.icon size={20} color={on ? k.color : Colors.textSecondary} />
+                  <View style={styles.flex}>
+                    <Text style={[styles.kindTitle, on && { color: k.color }]}>{k.title}</Text>
+                    <Text style={styles.muted}>{hint}</Text>
                   </View>
-                  <StatusBadge
-                    status={isUnavailable ? 'not_available' : isDelayed ? 'delayed' : 'scheduled_today'}
-                    label={isUnavailable ? 'Unavailable' : isDelayed ? `Delayed (+${ovr.delayMinutes || 30}m)` : 'Additional'}
-                  />
-                </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-                <View style={styles.slotDetailBox}>
-                  <View style={styles.detailRow}>
-                    <Clock size={15} color={Colors.textSecondary} />
-                    <Text style={styles.detailText}>
-                      Regular Visiting Hours: 5:00 PM – 7:00 PM
-                    </Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <AlertCircle size={15} color={Colors.textSecondary} />
-                    <Text style={styles.detailText}>Reason: {ovr.note || 'Emergency leave'}</Text>
+          {kind === 'delay' && session ? (
+            <>
+              {sessionsThatDay.length > 1 ? (
+                <View style={styles.group}>
+                  <Text style={styles.label}>Which session?</Text>
+                  <View style={styles.chips}>
+                    {sessionsThatDay.map(s => (
+                      <Chip key={s.id} label={formatRange(s.startTime, s.endTime)} selected={session.id === s.id} onPress={() => setSessionId(s.id)} />
+                    ))}
                   </View>
                 </View>
-
-                {/* Patient Visibility Preview */}
-                <View style={styles.patientPreviewBox}>
-                  <Eye size={16} color={Colors.primary} />
-                  <Text style={styles.patientPreviewText}>
-                    Patients searching DocTimings will see:{' '}
-                    <Text style={{ fontWeight: '700', color: Colors.textPrimary }}>
-                      {isUnavailable
-                        ? `"Not available on ${ovr.overrideDate}"`
-                        : `"Delayed by ${ovr.delayMinutes || 30}m on ${ovr.overrideDate}"`}
-                    </Text>
-                  </Text>
-                </View>
-
-                <View style={styles.cardActionsRow}>
-                  <TouchableOpacity
-                    style={styles.deleteBtn}
-                    onPress={() => handleDeleteOverride(ovr.id)}
-                  >
-                    <Trash2 size={16} color={Colors.error} />
-                    <Text style={styles.deleteBtnText}>Remove Override</Text>
-                  </TouchableOpacity>
+              ) : null}
+              <View style={styles.group}>
+                <Text style={styles.label}>How much later?</Text>
+                <View style={styles.chips}>
+                  {DELAYS.map(m => (
+                    <Chip
+                      key={m}
+                      label={m === 60 ? '+1 hr' : `+${m} min`}
+                      selected={delay === m}
+                      disabled={!shiftTime(session.endTime, m)}
+                      onPress={() => setDelay(m)}
+                      accessibilityLabel={m === 60 ? 'One hour later' : `${m} minutes later`}
+                    />
+                  ))}
                 </View>
               </View>
-            );
-          })
-        )}
-      </ScrollView>
+              {delayed?.start && delayed.end ? (
+                <Text style={styles.body}>
+                  New timing: <Text style={styles.bold}>{formatRange(delayed.start, delayed.end)}</Text>
+                </Text>
+              ) : null}
+              {sessionsThatDay.length > 1 ? <Text style={styles.muted}>Patients will see only this session’s new timing for that day.</Text> : null}
+            </>
+          ) : null}
 
-      {/* Add Temporary Change Modal */}
-      <Modal visible={isModalOpen} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Temporary Change</Text>
-              <TouchableOpacity onPress={() => setIsModalOpen(false)}>
-                <X size={22} color={Colors.textPrimary} />
-              </TouchableOpacity>
+          {kind === 'changed' || kind === 'additional' ? (
+            <View style={styles.timeRow}>
+              <TimeField label="Starts" value={start} onChange={setStart} />
+              <TimeField label="Ends" value={end} onChange={setEnd} />
             </View>
+          ) : null}
 
-            <ScrollView style={styles.modalBody}>
-              {/* Type Selection */}
-              <Text style={styles.inputLabel}>Change Type</Text>
-              <View style={styles.typeSelectorRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.typeOption,
-                    overrideType === 'unavailable' && styles.typeOptionSelectedError,
-                  ]}
-                  onPress={() => setOverrideType('unavailable')}
-                >
-                  <AlertCircle
-                    size={18}
-                    color={overrideType === 'unavailable' ? Colors.error : Colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.typeOptionText,
-                      overrideType === 'unavailable' && styles.typeOptionTextSelectedError,
-                    ]}
-                  >
-                    Doctor On Leave / Unavailable
-                  </Text>
-                </TouchableOpacity>
+          <TextField label="Note for patients (optional)" value={reason} onChangeText={setReason} placeholder={defaultReason()} multiline maxLength={300} />
 
-                <TouchableOpacity
-                  style={[
-                    styles.typeOption,
-                    overrideType === 'changed' && styles.typeOptionSelectedWarning,
-                  ]}
-                  onPress={() => setOverrideType('changed')}
-                >
-                  <Clock
-                    size={18}
-                    color={overrideType === 'changed' ? Colors.warningText : Colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.typeOptionText,
-                      overrideType === 'changed' && styles.typeOptionTextSelectedWarning,
-                    ]}
-                  >
-                    Delay Chamber (Late Arrival)
-                  </Text>
-                </TouchableOpacity>
+          {replacesExisting ? <Notice tone="warning" message="This replaces the change already saved for this date." /> : null}
+          {problem ? <Notice tone="error" message={problem} /> : null}
+          <Button label="Save change" onPress={save} loading={saving} fullWidth />
+        </Sheet>
+      }
+    >
+      <Card>
+        <CardHeader title="Regular weekly timing" />
+        {regularSummary.length ? (
+          regularSummary.map(line => (
+            <Text key={line} style={styles.body}>
+              {line}
+            </Text>
+          ))
+        ) : (
+          <Text style={styles.body}>No weekly timing added yet.</Text>
+        )}
+        <Text style={styles.muted}>A change applies to one date only. Regular timing resumes automatically after it.</Text>
+      </Card>
 
-                <TouchableOpacity
-                  style={[
-                    styles.typeOption,
-                    overrideType === 'additional' && styles.typeOptionSelectedSuccess,
-                  ]}
-                  onPress={() => setOverrideType('additional')}
-                >
-                  <Plus
-                    size={18}
-                    color={overrideType === 'additional' ? Colors.successText : Colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.typeOptionText,
-                      overrideType === 'additional' && styles.typeOptionTextSelectedSuccess,
-                    ]}
-                  >
-                    Additional Chamber Date
-                  </Text>
-                </TouchableOpacity>
-              </View>
+      {liveToday ? (
+        <Notice
+          tone="success"
+          icon={Radio}
+          title="Running late today?"
+          message="Use Live now to post arrival, delay and tokens. This screen is for planned changes on a date."
+          onPress={() => router.navigate(`/doctor/${doctor.id}`)}
+        />
+      ) : null}
 
-              {/* Specific Date */}
-              <Text style={styles.inputLabel}>Specific Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={styles.modalInput}
-                value={overrideDate}
-                onChangeText={setOverrideDate}
-                placeholder={todayInIndia()}
-              />
+      <Button label="Add a change" icon={Plus} onPress={openForm} fullWidth />
 
-              {/* Delay Minutes if Delay Chamber */}
-              {overrideType === 'changed' && (
-                <>
-                  <Text style={styles.inputLabel}>Estimated Delay (Minutes)</Text>
-                  <TextInput
-                    style={styles.modalInput}
-                    value={delayMinutes}
-                    onChangeText={setDelayMinutes}
-                    keyboardType="numeric"
-                    placeholder="30"
-                  />
-                </>
-              )}
+      <SectionLabel>Upcoming ({upcoming.length})</SectionLabel>
+      {upcoming.length === 0 ? (
+        <EmptyState icon={CalendarOff} title="No upcoming changes" message={`${doctor.fullName} is following the regular weekly timing.`} />
+      ) : (
+        upcoming.map(o => renderItem(o, true))
+      )}
 
-              {/* Reason for Patients */}
-              <Text style={styles.inputLabel}>Public Reason (Visible to Patients)</Text>
-              <TextInput
-                style={[styles.modalInput, styles.modalInputMulti]}
-                value={publicReason}
-                onChangeText={setPublicReason}
-                placeholder="e.g. Attending emergency surgery or personal leave"
-                multiline
-                numberOfLines={3}
-              />
-
-              {/* Submit CTA */}
-              <TouchableOpacity
-                style={[styles.submitBtn, isSubmitting && { opacity: 0.6 }]}
-                onPress={handleCreateOverride}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Broadcast Temporary Change</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+      {past.length > 0 ? (
+        <>
+          <Button
+            label={`${showPast ? 'Hide' : 'Show'} past changes (${past.length})`}
+            iconRight={showPast ? ChevronUp : ChevronDown}
+            variant="ghost"
+            onPress={() => setShowPast(v => !v)}
+          />
+          {showPast ? past.slice(0, 30).map(o => renderItem(o, false)) : null}
+        </>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: Spacing.lg,
+  flex: { flex: 1 },
+  body: { ...Typography.bodyMd, color: Colors.textSecondary },
+  muted: { ...Typography.bodySm, color: Colors.textMuted },
+  bold: { fontWeight: '700', color: Colors.textPrimary },
+  item: { padding: Spacing.md, gap: Spacing.xs },
+  itemPast: { opacity: 0.75 },
+  itemTop: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
+  itemDate: { ...Typography.h4 },
+  preview: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs, backgroundColor: Colors.primaryMuted, borderRadius: Radius.md, padding: Spacing.sm },
+  remove: { alignSelf: 'flex-end' },
+  group: { gap: Spacing.sm },
+  label: { ...Typography.labelMd, color: Colors.textPrimary },
+  kind: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
+    minHeight: TAP_TARGET + 8,
     padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  estName: {
-    ...Typography.labelLg,
-    color: Colors.textPrimary,
-  },
-  estAddress: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  explainerCard: {
-    backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    gap: Spacing.xs,
-  },
-  explainerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  explainerTitle: {
-    ...Typography.labelMd,
-    color: Colors.primaryDark,
-    fontWeight: '700',
-  },
-  explainerDesc: {
-    ...Typography.bodySm,
-    color: Colors.textPrimary,
-    lineHeight: 18,
-  },
-  examplePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.md,
-    alignSelf: 'flex-start',
-    gap: Spacing.xs,
-    marginTop: Spacing.xs,
-  },
-  exampleText: {
-    ...Typography.bodySm,
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  exampleArrow: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  exampleChange: {
-    ...Typography.labelSm,
-    color: Colors.error,
-    fontWeight: '700',
-  },
-  addOverrideBtn: {
-    backgroundColor: Colors.primary,
-    height: 48,
     borderRadius: Radius.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-  },
-  addOverrideBtnText: {
-    ...Typography.labelLg,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    marginTop: Spacing.sm,
-  },
-  sectionTitle: {
-    ...Typography.labelSm,
-    color: Colors.textMuted,
-    letterSpacing: 0.8,
-    fontWeight: '700',
-  },
-  countBadge: {
-    backgroundColor: Colors.surfaceVariant,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radius.full,
-  },
-  countBadgeText: {
-    ...Typography.labelSm,
-    fontSize: 10,
-    color: Colors.textSecondary,
-    fontWeight: '700',
-  },
-  emptyCard: {
-    backgroundColor: Colors.surface,
-    padding: Spacing.xl,
-    borderRadius: Radius.xl,
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  emptyTitle: {
-    ...Typography.labelLg,
-    color: Colors.textPrimary,
-    marginTop: Spacing.sm,
-  },
-  emptyDesc: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  overrideCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: Spacing.sm,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  dateText: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-  },
-  dateSub: {
-    ...Typography.bodySm,
-    color: Colors.textMuted,
-    fontSize: 11,
-  },
-  slotDetailBox: {
     backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    padding: Spacing.sm,
-    gap: 4,
   },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  detailText: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-  },
-  patientPreviewBox: {
-    backgroundColor: Colors.surfaceVariant,
-    borderRadius: Radius.md,
-    padding: Spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.xs,
-  },
-  patientPreviewText: {
-    ...Typography.bodySm,
-    fontSize: 11,
-    color: Colors.textSecondary,
-    flex: 1,
-    lineHeight: 16,
-  },
-  cardActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-    paddingTop: Spacing.xs,
-  },
-  deleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-  },
-  deleteBtnText: {
-    ...Typography.labelSm,
-    color: Colors.error,
-    fontWeight: '700',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    padding: Spacing.lg,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.md,
-  },
-  modalTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-  },
-  modalBody: {
-    paddingBottom: Spacing.xl,
-  },
-  inputLabel: {
-    ...Typography.labelMd,
-    color: Colors.textPrimary,
-    marginTop: Spacing.sm,
-    marginBottom: 6,
-  },
-  typeSelectorRow: {
-    gap: Spacing.xs,
-    marginBottom: Spacing.sm,
-  },
-  typeOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  typeOptionSelectedError: {
-    backgroundColor: Colors.errorLight,
-    borderColor: Colors.error,
-  },
-  typeOptionTextSelectedError: {
-    color: Colors.error,
-    fontWeight: '700',
-  },
-  typeOptionSelectedWarning: {
-    backgroundColor: Colors.warningLight,
-    borderColor: Colors.warning,
-  },
-  typeOptionTextSelectedWarning: {
-    color: Colors.warningText,
-    fontWeight: '700',
-  },
-  typeOptionSelectedSuccess: {
-    backgroundColor: Colors.successLight,
-    borderColor: Colors.success,
-  },
-  typeOptionTextSelectedSuccess: {
-    color: Colors.successText,
-    fontWeight: '700',
-  },
-  typeOptionText: {
-    ...Typography.bodyMd,
-    color: Colors.textPrimary,
-  },
-  modalInput: {
-    backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    height: 44,
-    ...Typography.bodyMd,
-    color: Colors.textPrimary,
-  },
-  modalInputMulti: {
-    height: 80,
-    paddingTop: Spacing.sm,
-    textAlignVertical: 'top',
-  },
-  submitBtn: {
-    backgroundColor: Colors.primary,
-    height: 48,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.xl,
-    marginBottom: Spacing.lg,
-  },
-  submitBtnText: {
-    ...Typography.labelLg,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
+  kindOn: { borderColor: Colors.primary, backgroundColor: Colors.primaryMuted },
+  kindTitle: { ...Typography.labelLg, color: Colors.textPrimary },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  timeRow: { flexDirection: 'row', gap: Spacing.md },
+  disabled: { opacity: 0.45 },
 });

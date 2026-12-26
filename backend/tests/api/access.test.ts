@@ -27,8 +27,11 @@ describe('establishment handover', () => {
   });
 
   it('marks the establishment as waiting for the owner', async () => {
-    const est = await call('GET', `/establishments/${OWN}`);
+    const est = await call('GET', `/establishments/${OWN}`, { headers: adminAuth() });
     expect(est.body.data.accountStatus).toBe('Invitation Pending');
+    const publicView = await call('GET', `/establishments/${OWN}`);
+    expect(publicView.body.data.accountStatus).toBeUndefined();
+    expect(publicView.body.data.licenseNumber).toBeUndefined();
   });
 
   it('rejects wrong codes', async () => {
@@ -42,7 +45,7 @@ describe('establishment handover', () => {
     ownerToken = res.body.data.token;
 
     expect((await activate(ownerCode, 'second@example.com')).status).toBe(400);
-    const est = await call('GET', `/establishments/${OWN}`);
+    const est = await call('GET', `/establishments/${OWN}`, { headers: bearer(ownerToken) });
     expect(est.body.data.accountStatus).toBe('Account Active');
   });
 

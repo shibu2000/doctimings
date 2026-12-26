@@ -18,7 +18,7 @@ export const DoctorPicker = ({ doctors, onPick, exclude = [] }: { doctors: Docto
   return (
     <div>
       <div className="relative">
-        <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+        <Search className="absolute left-3 top-3 w-4 h-4 text-faint" />
         <input
           autoFocus
           value={term}
@@ -29,18 +29,18 @@ export const DoctorPicker = ({ doctors, onPick, exclude = [] }: { doctors: Docto
         />
       </div>
       {matches.length > 0 && (
-        <ul className="mt-2 rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+        <ul className="mt-2 rounded-xl border border-border bg-surface divide-y divide-soft">
           {matches.map(d => (
             <li key={d.id}>
-              <button type="button" onClick={() => onPick(d)} className="w-full px-3 py-2 text-left hover:bg-teal-50">
-                <span className="block text-sm font-medium text-slate-900">{d.fullName}</span>
-                <span className="block text-xs text-slate-500">{d.specialty}</span>
+              <button type="button" onClick={() => onPick(d)} className="w-full px-3 py-2 text-left hover:bg-primary-tint">
+                <span className="block text-sm font-medium text-ink">{d.fullName}</span>
+                <span className="block text-xs text-subtle">{d.specialty}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      {term.trim() && matches.length === 0 && <p className="mt-2 text-sm text-slate-500">No existing doctor matches “{term}”.</p>}
+      {term.trim() && matches.length === 0 && <p className="mt-2 text-sm text-subtle">No existing doctor matches “{term}”.</p>}
     </div>
   );
 };

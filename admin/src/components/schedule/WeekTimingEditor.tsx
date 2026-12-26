@@ -3,7 +3,7 @@ import { DAYS, type Day, type Room } from '../../lib/types';
 import { SHORT_DAY } from '../../lib/time';
 import { cn } from '../../lib/cn';
 import { inputClass } from '../ui/Field';
-import { newRow, sortDays, type TimingRow } from './timing';
+import { newRow, roomFor, sortDays, type TimingRow } from './timing';
 
 const PRESETS = [
   { label: 'Morning', startTime: '09:00', endTime: '13:00' },
@@ -30,7 +30,7 @@ const DayChips = ({ value, onChange }: { value: Day[]; onChange: (days: Day[]) =
           onClick={() => onChange(on ? value.filter(d => d !== day) : sortDays([...value, day]))}
           className={cn(
             'h-9 min-w-11 px-2 rounded-lg text-sm font-medium border transition-colors',
-            on ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-300 text-slate-600 hover:border-teal-600 hover:text-teal-800'
+            on ? 'bg-primary border-primary text-white' : 'bg-surface border-border-strong text-muted hover:border-primary hover:text-primary-dark'
           )}
         >
           {SHORT_DAY[day]}
@@ -47,21 +47,21 @@ export const WeekTimingEditor = ({ rows, onChange, rooms = [], errors = {} }: Pr
   return (
     <div className="space-y-3">
       {rows.length === 0 && (
-        <p className="text-sm text-slate-500 rounded-lg border border-dashed border-slate-300 px-4 py-3">
+        <p className="text-sm text-subtle rounded-lg border border-dashed border-border-strong px-4 py-3">
           No weekly timing yet. Add the days and hours the doctor normally sits here.
         </p>
       )}
       {rows.map((row, index) => (
         <div
           key={row.key}
-          className={cn('rounded-xl border p-3 sm:p-4 space-y-3', errors[row.key] ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/60')}
+          className={cn('rounded-xl border p-3 sm:p-4 space-y-3', errors[row.key] ? 'border-danger/50 bg-danger-soft/40' : 'border-border bg-canvas/60')}
         >
           <div className="flex items-start justify-between gap-2">
             <DayChips value={row.days} onChange={days => update(row.key, { days })} />
             <button
               type="button"
               onClick={() => onChange(rows.filter(r => r.key !== row.key))}
-              className="p-2 -m-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+              className="p-2 -m-1 rounded-lg text-faint hover:text-danger hover:bg-danger-soft"
               aria-label={`Remove time ${index + 1}`}
             >
               <Trash2 className="w-4 h-4" />
@@ -76,7 +76,7 @@ export const WeekTimingEditor = ({ rows, onChange, rooms = [], errors = {} }: Pr
               className={cn(inputClass, 'h-10 w-32')}
               aria-label="Start time"
             />
-            <span className="text-sm text-slate-500">to</span>
+            <span className="text-sm text-subtle">to</span>
             <input
               type="time"
               step={300}
@@ -91,7 +91,7 @@ export const WeekTimingEditor = ({ rows, onChange, rooms = [], errors = {} }: Pr
                   key={p.label}
                   type="button"
                   onClick={() => update(row.key, { startTime: p.startTime, endTime: p.endTime })}
-                  className="h-8 px-2.5 rounded-md text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:border-teal-600 hover:text-teal-800"
+                  className="h-8 px-2.5 rounded-md text-xs font-medium text-muted bg-surface border border-border hover:border-primary hover:text-primary-dark"
                 >
                   {p.label}
                 </button>
@@ -99,7 +99,7 @@ export const WeekTimingEditor = ({ rows, onChange, rooms = [], errors = {} }: Pr
             </div>
             {showRooms && (
               <select
-                value={row.roomId || rooms[0].id}
+                value={roomFor(row, rooms)}
                 onChange={e => update(row.key, { roomId: e.target.value })}
                 className={cn(inputClass, 'h-10 w-full sm:w-auto sm:min-w-44')}
                 aria-label="Room"
@@ -112,13 +112,13 @@ export const WeekTimingEditor = ({ rows, onChange, rooms = [], errors = {} }: Pr
               </select>
             )}
           </div>
-          {errors[row.key] && <p className="text-xs font-medium text-rose-600">{errors[row.key]}</p>}
+          {errors[row.key] && <p className="text-xs font-medium text-danger">{errors[row.key]}</p>}
         </div>
       ))}
       <button
         type="button"
         onClick={() => onChange([...rows, newRow({ roomId: rooms[0]?.id ?? '' })])}
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:text-teal-900"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-dark"
       >
         <Plus className="w-4 h-4" />
         {rows.length ? 'Add another time' : 'Add timing'}

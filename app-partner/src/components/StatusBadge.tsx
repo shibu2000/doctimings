@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Check, Clock, AlertTriangle, XCircle, ShieldCheck } from 'lucide-react-native';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import { Clock, AlertTriangle, XCircle, ShieldCheck } from 'lucide-react-native';
+import { Colors, Radius, Spacing, Typography } from '../constants/theme';
 import { AvailabilityStatus } from '../types';
 
 interface StatusBadgeProps {
@@ -100,16 +100,16 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    gap: 4,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.full,
+    gap: Spacing.xs,
     alignSelf: 'flex-start',
   },
   badgeSm: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    gap: 3,
+    gap: 4,
   },
   dot: {
     width: 6,

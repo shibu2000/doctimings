@@ -4,7 +4,7 @@ import { getDb } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { CreateReportInput, UpdateReportInput } from '../validators/reportValidator.js';
 import { recordAudit } from '../lib/audit.js';
-import { currentUser, newId, notFound, paginate, validBody } from '../lib/http.js';
+import { currentUser, newId, notFound, pageParams, paginate, validBody } from '../lib/http.js';
 
 const withNames = async <T extends { doctorId: string | null; establishmentId: string | null }>(reports: T[]) => {
   const db = getDb();
@@ -64,8 +64,7 @@ export const reportController = {
 
   getReports: async (c: Context) => {
     const { status, severity, issueType, doctorId, establishmentId } = c.req.query();
-    const page = Number(c.req.query('page')) || 1;
-    const limit = Math.min(Number(c.req.query('limit')) || 20, 500);
+    const { page, limit } = pageParams(c);
     const matches = (value: string, filter?: string) =>
       !filter || filter === 'All' || value.toLowerCase() === filter.toLowerCase();
 

@@ -1,103 +1,86 @@
 "use client";
 
-import React from "react";
-import { 
-  X, 
-  Smartphone, 
-  CheckCircle2, 
-  Download, 
-  BellRing, 
-  WifiOff, 
-  Clock 
-} from "lucide-react";
+import React, { useId } from "react";
+import { X, Smartphone, CheckCircle2, Download, BellRing, WifiOff, Clock } from "lucide-react";
+import { PATIENT_APP_URL } from "@/lib/config";
+import { Modal } from "@/components/Modal";
+import { button } from "@/lib/ui";
+import { useI18n } from "@/i18n/client";
 
 interface AppDownloadModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const FEATURE_STYLES = [
+  { icon: Clock, tone: "bg-primary-tint text-primary" },
+  { icon: BellRing, tone: "bg-warning-soft text-warning-strong" },
+  { icon: WifiOff, tone: "bg-success-soft text-success-strong" },
+];
+
 export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
+  const titleId = useId();
+  const { t } = useI18n();
+  const a = t.appModal;
+  const features = FEATURE_STYLES.map((style, index) => ({ ...style, ...a.features[index] }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
-      <div 
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-        role="dialog"
-        aria-modal="true"
-      >
-        <div className="bg-teal-700 text-white p-6 relative">
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-teal-200 hover:text-white hover:bg-teal-600 transition-colors cursor-pointer"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-
-          <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center mb-3">
-            <Smartphone className="w-6 h-6 text-white" />
-          </div>
-
-          <h3 className="text-xl font-bold text-white">DocTimings Patient App</h3>
-          <p className="text-xs text-teal-100 mt-1">
-            Verified doctor chamber timings and schedules on your phone.
-          </p>
+    <Modal open={isOpen} onClose={onClose} labelledBy={titleId} className="max-w-md">
+      <div className="bg-primary text-white p-6 relative">
+        <button
+          type="button"
+          onClick={onClose}
+          className={button("inverseGhost", "icon", "absolute top-3 right-3")}
+          aria-label={t.common.close}
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
+        <div className="size-12 rounded-2xl bg-white/10 flex items-center justify-center mb-3">
+          <Smartphone className="w-6 h-6" />
         </div>
+        <h2 id={titleId} className="text-xl font-bold">
+          {a.title}
+        </h2>
+        <p className="text-xs text-primary-soft mt-1">{a.subtitle}</p>
+      </div>
 
-        <div className="p-6 flex flex-col gap-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-teal-50 flex items-center justify-center text-teal-700 shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
+      <div className="p-6 flex flex-col gap-5 overflow-y-auto">
+        <ul className="flex flex-col gap-3">
+          {features.map(({ icon: Icon, tone, title, body }) => (
+            <li key={title} className="flex items-start gap-3">
+              <span className={`size-9 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
+                <Icon className="w-4 h-4" />
+              </span>
               <div>
-                <h4 className="text-xs font-bold text-slate-900">Chamber Token Policy &amp; Visit Planner</h4>
-                <p className="text-[11px] text-slate-500">Know token rules (First-come vs Desk) and organize upcoming visits.</p>
+                <h3 className="text-sm font-bold text-ink">{title}</h3>
+                <p className="text-xs text-muted leading-relaxed">{body}</p>
               </div>
-            </div>
+            </li>
+          ))}
+        </ul>
 
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-700 shrink-0">
-                <BellRing className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">Delay &amp; Cancellation Alerts</h4>
-                <p className="text-[11px] text-slate-500">Get notified instantly before leaving your house if the doctor is late.</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0">
-                <WifiOff className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">Offline Chamber Access</h4>
-                <p className="text-[11px] text-slate-500">Check chamber timings and doctor contact numbers even without internet.</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-2 flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
+          {PATIENT_APP_URL ? (
             <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                alert("DocTimings Mobile App (Android APK) download will be available on Google Play Store.");
-              }}
-              className="w-full py-3 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-transform active:scale-98 cursor-pointer"
+              href={PATIENT_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={button("primary", "md", "w-full")}
             >
-              <Download className="w-4 h-4" />
-              <span>Download Android APK (Free)</span>
+              <Download className="size-4" aria-hidden="true" />
+              {a.download}
             </a>
-
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 mt-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
-              <span>No registration needed for doctor discovery</span>
-            </div>
-          </div>
+          ) : (
+            <span className="w-full min-h-11 px-4 rounded-xl bg-canvas border border-dashed border-border text-muted font-semibold text-sm flex items-center justify-center">
+              {a.soon}
+            </span>
+          )}
+          <span className="flex items-center justify-center gap-1.5 text-[11px] text-muted">
+            <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
+            {a.free}
+          </span>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

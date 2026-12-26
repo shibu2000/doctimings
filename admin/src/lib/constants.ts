@@ -16,6 +16,8 @@ export const SPECIALTIES = [
   'Urology',
   'Nephrology',
   'Endocrinology',
+  'Endocrinology & Diabetology',
+  'Diabetology',
   'Oncology'
 ];
 
@@ -59,7 +61,9 @@ export const LANGUAGES = ['Bengali', 'English', 'Hindi', 'Santali', 'Odia'];
 
 export const AWAY_REASONS = ['On leave', 'Unwell', 'Emergency', 'Holiday', 'Attending a camp'];
 
-export const STAFF_ROLES = ['Super Admin', 'Operations Admin', 'District Lead', 'Verifier', 'Staff'] as const;
+export const ADMIN_ROLES = ['Super Admin', 'Operations Admin', 'District Lead', 'Verifier'] as const;
+
+export const STAFF_ROLES = [...ADMIN_ROLES, 'Staff'] as const;
 
 export const REPORT_TYPES: Record<string, string> = {
   doc_unavailable: 'Doctor was not available',

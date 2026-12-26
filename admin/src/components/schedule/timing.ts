@@ -1,4 +1,4 @@
-import { DAYS, type Day, type Schedule, type Session } from '../../lib/types';
+import { DAYS, type Day, type Room, type Schedule, type Session } from '../../lib/types';
 import { groupSchedules, SHORT_DAY, toMinutes } from '../../lib/time';
 
 export interface TimingRow {
@@ -24,15 +24,18 @@ export const newRow = (preset?: Partial<TimingRow>): TimingRow => ({
 export const rowsFromSchedules = (schedules: Schedule[]): TimingRow[] =>
   groupSchedules(schedules).map(g => ({ key: rowKey(), days: g.days, startTime: g.startTime, endTime: g.endTime, roomId: g.roomId }));
 
-export const rowsToSessions = (rows: TimingRow[]): Session[] =>
-  rows.flatMap(r =>
-    r.days.map(dayOfWeek => ({
+export const roomFor = (row: TimingRow, rooms: Room[]) => (rooms.some(r => r.id === row.roomId) ? row.roomId : (rooms[0]?.id ?? ''));
+
+export const rowsToSessions = (rows: TimingRow[], rooms: Room[]): Session[] =>
+  rows.flatMap(r => {
+    const roomId = roomFor(r, rooms);
+    return r.days.map(dayOfWeek => ({
       dayOfWeek,
       startTime: r.startTime,
       endTime: r.endTime,
-      ...(r.roomId ? { practiceLocationId: r.roomId } : {})
-    }))
-  );
+      ...(roomId ? { practiceLocationId: roomId } : {})
+    }));
+  });
 
 export const validateRows = (rows: TimingRow[]): Record<string, string> => {
   const errors: Record<string, string> = {};

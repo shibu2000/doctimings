@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Check, Copy, KeyRound } from 'lucide-react';
 import type { CreatedInvite } from '../../lib/types';
 import { Button } from '../ui/Button';
+import { formatTimestampDate } from '../../lib/time';
 import { Dialog } from '../ui/Dialog';
 
 export const CodeDialog = ({ invite, onClose, audience }: { invite: CreatedInvite; onClose: () => void; audience: string }) => {
   const [copied, setCopied] = useState(false);
-  const expires = new Date(invite.invitation.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
+  const expires = formatTimestampDate(invite.invitation.expiresAt, 'long');
   const message = `Your DocTimings Partner code is ${invite.code}. Open the DocTimings Partner app, tap "Activate with a code" and enter it. It works once and expires on ${expires}.`;
 
   const copy = async () => {
@@ -34,12 +35,12 @@ export const CodeDialog = ({ invite, onClose, audience }: { invite: CreatedInvit
         </>
       }
     >
-      <div className="rounded-xl border-2 border-dashed border-teal-300 bg-teal-50 px-4 py-5 text-center">
-        <KeyRound className="w-6 h-6 text-teal-700 mx-auto mb-2" />
-        <p className="font-mono text-3xl font-bold tracking-[0.2em] text-teal-900 select-all">{invite.code}</p>
-        <p className="mt-2 text-sm text-teal-800">Works once · expires {expires}</p>
+      <div className="rounded-xl border-2 border-dashed border-primary/40 bg-primary-tint px-4 py-5 text-center">
+        <KeyRound className="w-6 h-6 text-primary mx-auto mb-2" />
+        <p className="font-mono text-3xl font-bold tracking-[0.2em] text-primary-dark select-all">{invite.code}</p>
+        <p className="mt-2 text-sm text-primary-dark">Works once · expires {expires}</p>
       </div>
-      <ul className="mt-4 space-y-1.5 text-sm text-slate-600 list-disc pl-5">
+      <ul className="mt-4 space-y-1.5 text-sm text-muted list-disc pl-5">
         <li>This is the only time the code is shown. It is stored securely and cannot be looked up later.</li>
         <li>Share it by phone call, SMS or WhatsApp with the person directly.</li>
         <li>If it is lost or sent to the wrong person, cancel it and create a new one.</li>

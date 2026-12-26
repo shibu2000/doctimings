@@ -1,4 +1,7 @@
 import type { SearchLocation, Town } from "@/types";
+import type { Lang } from "@/i18n/config";
+import { getDictionary } from "@/i18n";
+import { townName } from "@/i18n/format";
 
 const STORAGE_KEY = "doctimings_location";
 const NEAR_TOWN_KM = 15;
@@ -78,3 +81,13 @@ export const detectPosition = (timeoutMs = 10000): Promise<DetectResult> =>
       { timeout: timeoutMs, maximumAge: 10 * 60 * 1000, enableHighAccuracy: false }
     );
   });
+
+const NEAR_PREFIX = "Near ";
+
+export const locationLabel = (location: SearchLocation, towns: Town[], lang: Lang) => {
+  const t = getDictionary(lang).home;
+  const town = location.townId ? towns.find((item) => item.id === location.townId) : undefined;
+  if (location.source === "town") return town ? townName(town, lang) : location.name;
+  if (town) return t.nearTown(townName(town, lang));
+  return location.name.startsWith(NEAR_PREFIX) ? t.nearTown(location.name.slice(NEAR_PREFIX.length)) : t.yourLocation;
+};

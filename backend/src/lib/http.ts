@@ -18,6 +18,15 @@ export const currentUser = (c: Context) => c.get('user') as JWTPayload | undefin
 export const newId = (prefix: string) =>
   `${prefix}-${crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`;
 
+export const pageParams = (c: Context, defaultLimit = 20, maxLimit = 200) => {
+  const page = Math.floor(Number(c.req.query('page')));
+  const limit = Math.floor(Number(c.req.query('limit')));
+  return {
+    page: Number.isFinite(page) && page >= 1 ? page : 1,
+    limit: Number.isFinite(limit) && limit >= 1 ? Math.min(limit, maxLimit) : defaultLimit
+  };
+};
+
 export const paginate = <T>(items: T[], page: number, limit: number) => ({
   data: items.slice((page - 1) * limit, page * limit),
   pagination: {

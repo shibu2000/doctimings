@@ -15,6 +15,27 @@
       "when": 1792292977303,
       "tag": "0001_access",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798221044050,
+      "tag": "0002_token_cutoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798222051073,
+      "tag": "0003_live_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798263195234,
+      "tag": "0004_listing_stats",
+      "breakpoints": true
     }
   ]
 }

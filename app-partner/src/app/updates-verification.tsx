@@ -1,288 +1,141 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-} from 'react-native';
-import {
-  ShieldCheck,
-  CheckCircle2,
-  Clock,
-  Building2,
-  Calendar,
-  AlertTriangle,
-  History,
-} from 'lucide-react-native';
-import { Header } from '../components/Header';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Building2, CheckCircle2, Clock, Lock, Stethoscope } from 'lucide-react-native';
+import { Screen } from '../components/Screen';
+import { Card, SectionLabel } from '../components/Card';
+import { Button } from '../components/Button';
+import { Notice } from '../components/Notice';
 import { StatusBadge } from '../components/StatusBadge';
-import { Colors, Spacing, Typography, Radius } from '../constants/theme';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
+import { Colors, Spacing, Typography } from '../constants/theme';
 import { usePartner } from '../store/PartnerContext';
+import { useRefresh } from '../hooks/useRefresh';
+import { api, ApiResult } from '../services/api';
+import { daysSince, formatLastChecked } from '../utils/date';
+import { doctorSlots, STALE_AFTER_DAYS, weeklySummary } from '../utils/schedule';
 
-export default function UpdatesVerificationScreen() {
-  const { currentEstablishment } = usePartner();
-  const [isConfirmed, setIsConfirmed] = useState(false);
+const isStale = (timestamp?: string) => (daysSince(timestamp) ?? STALE_AFTER_DAYS) >= STALE_AFTER_DAYS;
 
-  const handleConfirmVerification = () => {
-    setIsConfirmed(true);
-    Alert.alert(
-      'Verification Renewed',
-      'Thank you! Your establishment information has been re-verified for the next 90 days.'
+export default function CheckDetailsScreen() {
+  const router = useRouter();
+  const { currentEstablishment: place, rosterDoctors, schedules, isDoctor, isRosterReady, refreshAll, refreshDoctors } = usePartner();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [locked, setLocked] = useState<Record<string, string>>({});
+  const { refreshing, onRefresh } = useRefresh(useCallback(() => refreshAll(), [refreshAll]));
+
+  const doctors = useMemo(
+    () => [...rosterDoctors].sort((a, b) => new Date(a.updatedAt ?? 0).getTime() - new Date(b.updatedAt ?? 0).getTime() || a.fullName.localeCompare(b.fullName)),
+    [rosterDoctors]
+  );
+
+  if (!place) {
+    return (
+      <Screen title="Check your details">
+        <EmptyState icon={Building2} title="No establishment linked" message="There is nothing to check yet." />
+      </Screen>
     );
+  }
+
+  const confirm = async (key: string, call: () => Promise<ApiResult<unknown>>, after: () => Promise<void>) => {
+    setBusy(key);
+    const res = await call();
+    if (res.success) await after();
+    else if (res.status === 403) setLocked(l => ({ ...l, [key]: res.error?.message || 'You cannot confirm this.' }));
+    else Alert.alert('Not saved', res.error?.message || 'Please try again.');
+    setBusy(null);
   };
 
+  const staleCount = doctors.filter(d => isStale(d.updatedAt)).length + (!isDoctor && isStale(place.updatedAt) ? 1 : 0);
+
+  const confirmButton = (key: string, label: string, onPress: () => void) =>
+    locked[key] ? (
+      <Notice tone="info" icon={Lock} message={locked[key]} />
+    ) : (
+      <Button
+        label="Details are correct"
+        icon={CheckCircle2}
+        onPress={onPress}
+        loading={busy === key}
+        disabled={busy !== null && busy !== key}
+        fullWidth
+        accessibilityLabel={`Confirm details for ${label} are correct`}
+      />
+    );
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <Header
-        title="Updates & Verification"
-        subtitle="Periodic compliance & audit trail"
-        showBack
-        backLabel="More"
+    <Screen title="Check your details" subtitle={place.name} refreshing={refreshing} onRefresh={onRefresh}>
+      <Notice
+        tone={staleCount ? 'warning' : 'success'}
+        icon={staleCount ? Clock : CheckCircle2}
+        message={
+          staleCount
+            ? `${staleCount} ${staleCount === 1 ? 'item has' : 'items have'} not been checked in ${STALE_AFTER_DAYS}+ days. Patients trust timings that are kept up to date.`
+            : 'Everything here was checked recently. Thank you for keeping patients informed.'
+        }
       />
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {/* Main Status Review Card */}
-        <View style={styles.card}>
+      {!isDoctor ? (
+        <Card>
           <View style={styles.cardHeader}>
-            <View style={styles.iconBox}>
-              <ShieldCheck size={24} color={isConfirmed ? Colors.success : Colors.warningText} />
-            </View>
-            <View style={styles.headerInfo}>
-              <Text style={styles.cardTitle}>
-                {isConfirmed ? 'Information Verified' : 'Quarterly Review Required'}
-              </Text>
-              <Text style={styles.cardSub}>
-                {isConfirmed ? 'Next review due in 90 days' : 'Last verified 90 days ago'}
-              </Text>
-            </View>
-            <StatusBadge status={isConfirmed ? 'verified' : 'scheduled_today'} label={isConfirmed ? 'Verified' : 'Pending'} />
+            <Building2 size={18} color={Colors.primary} />
+            <Text style={[styles.cardTitle, styles.flex]}>{place.name}</Text>
+            {isStale(place.updatedAt) ? <StatusBadge status="scheduled_today" label="Needs check" /> : null}
           </View>
+          {place.address ? <Text style={styles.body}>{place.address}</Text> : null}
+          {place.phone ? <Text style={styles.body}>Phone: {place.phone}</Text> : null}
+          <Text style={styles.muted}>{formatLastChecked(place.updatedAt)}</Text>
+          {confirmButton(`est-${place.id}`, place.name, () => confirm(`est-${place.id}`, () => api.confirmEstablishment(place.id), refreshAll))}
+          <Button label="Something wrong? Edit details" variant="ghost" size="sm" onPress={() => router.push('/(tabs)/establishment')} />
+        </Card>
+      ) : null}
 
-          <Text style={styles.reviewDesc}>
-            To ensure patients and emergency services reach the correct location, please confirm that your clinic address, reception desk phone, and doctor chambers remain accurate.
-          </Text>
+      <SectionLabel>{isDoctor ? 'Your profile' : `Doctors (${doctors.length})`}</SectionLabel>
 
-          {/* Checklist */}
-          <View style={styles.checklist}>
-            <View style={styles.checkItem}>
-              <CheckCircle2 size={16} color={Colors.primary} />
-              <Text style={styles.checkText}>
-                Facility Name: <Text style={styles.boldText}>{currentEstablishment?.name}</Text>
-              </Text>
-            </View>
-
-            <View style={styles.checkItem}>
-              <CheckCircle2 size={16} color={Colors.primary} />
-              <Text style={styles.checkText}>
-                Address: <Text style={styles.boldText}>{currentEstablishment?.address}</Text>
-              </Text>
-            </View>
-
-            <View style={styles.checkItem}>
-              <CheckCircle2 size={16} color={Colors.primary} />
-              <Text style={styles.checkText}>
-                Phone: <Text style={styles.boldText}>{currentEstablishment?.phone || '—'}</Text>
-              </Text>
-            </View>
-          </View>
-
-          {!isConfirmed && (
-            <TouchableOpacity
-              style={styles.confirmBtn}
-              onPress={handleConfirmVerification}
-              activeOpacity={0.8}
-            >
-              <CheckCircle2 size={18} color="#FFFFFF" />
-              <Text style={styles.confirmBtnText}>Confirm & Renew 90-Day Verification</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Verification History / Audit Trail */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>AUDIT TRAIL & HISTORY</Text>
-        </View>
-
-        <View style={styles.auditCard}>
-          <View style={styles.auditItem}>
-            <View style={styles.auditDot} />
-            <View style={styles.auditContent}>
-              <Text style={styles.auditTitle}>Doctor Schedule Slot Updated</Text>
-              <Text style={styles.auditMeta}>25 Sep 2026 · Updated by Rakesh Das (Admin)</Text>
-              <Text style={styles.auditDesc}>Dr. Amit Das added Thursday 5-7 PM visiting slot.</Text>
-            </View>
-          </View>
-
-          <View style={styles.auditDivider} />
-
-          <View style={styles.auditItem}>
-            <View style={styles.auditDot} />
-            <View style={styles.auditContent}>
-              <Text style={styles.auditTitle}>Quarterly Verification Confirmed</Text>
-              <Text style={styles.auditMeta}>15 Jun 2026 · Confirmed by Counter Desk</Text>
-              <Text style={styles.auditDesc}>Facility contact and GPS coordinates confirmed.</Text>
-            </View>
-          </View>
-
-          <View style={styles.auditDivider} />
-
-          <View style={styles.auditItem}>
-            <View style={styles.auditDot} />
-            <View style={styles.auditContent}>
-              <Text style={styles.auditTitle}>Official Onboarding Completed</Text>
-              <Text style={styles.auditMeta}>01 Jan 2026 · Verified by DocTimings Compliance</Text>
-              <Text style={styles.auditDesc}>Clinical establishment license verified WB-DL-JHR-2021-9981.</Text>
-            </View>
-          </View>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      {!isRosterReady ? (
+        <LoadingState />
+      ) : doctors.length === 0 ? (
+        <EmptyState icon={Stethoscope} title="No doctors to check" message="Add doctors from the Doctors tab first." />
+      ) : (
+        doctors.map(d => {
+          const timings = weeklySummary(doctorSlots(schedules, d.id, place.id));
+          const key = `doc-${d.id}`;
+          return (
+            <Card key={d.id}>
+              <View style={styles.cardHeader}>
+                <View style={styles.flex}>
+                  <Text style={styles.cardTitle}>{d.fullName}</Text>
+                  <Text style={styles.specialty}>{d.specialty}</Text>
+                </View>
+                {isStale(d.updatedAt) ? <StatusBadge status="scheduled_today" label="Needs check" /> : null}
+              </View>
+              {timings.length ? (
+                timings.map(t => (
+                  <Text key={t} style={styles.body}>
+                    {t}
+                  </Text>
+                ))
+              ) : (
+                <Text style={styles.missing}>No weekly timing added</Text>
+              )}
+              <Text style={styles.muted}>{formatLastChecked(d.updatedAt)}</Text>
+              {confirmButton(key, d.fullName, () => confirm(key, () => api.confirmDoctor(d.id), refreshDoctors))}
+              <Button label="Timing changed? Edit weekly timing" variant="ghost" size="sm" onPress={() => router.push(`/doctor/schedule/${d.id}`)} />
+            </Card>
+          );
+        })
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: Spacing.md,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  iconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerInfo: {
-    flex: 1,
-  },
-  cardTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  cardSub: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  reviewDesc: {
-    ...Typography.bodyMd,
-    color: Colors.textSecondary,
-    lineHeight: 20,
-  },
-  checklist: {
-    backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-  },
-  checkItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  checkText: {
-    ...Typography.bodySm,
-    color: Colors.textPrimary,
-    flex: 1,
-  },
-  boldText: {
-    fontWeight: '700',
-  },
-  confirmBtn: {
-    backgroundColor: Colors.primary,
-    height: 48,
-    borderRadius: Radius.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-  },
-  confirmBtnText: {
-    ...Typography.labelLg,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  sectionHeaderRow: {
-    marginTop: Spacing.sm,
-  },
-  sectionTitle: {
-    ...Typography.labelSm,
-    color: Colors.textMuted,
-    letterSpacing: 0.8,
-    fontWeight: '700',
-  },
-  auditCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  auditItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  auditDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.primary,
-    marginTop: 4,
-  },
-  auditContent: {
-    flex: 1,
-  },
-  auditTitle: {
-    ...Typography.labelMd,
-    color: Colors.textPrimary,
-    fontWeight: '700',
-  },
-  auditMeta: {
-    ...Typography.bodySm,
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginTop: 2,
-  },
-  auditDesc: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  auditDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.border,
-    marginLeft: 26,
-  },
+  flex: { flex: 1 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.xs },
+  cardTitle: { ...Typography.h4 },
+  specialty: { ...Typography.labelMd, color: Colors.primary },
+  body: { ...Typography.bodyMd, color: Colors.textSecondary },
+  missing: { ...Typography.bodyMd, color: Colors.textMuted, fontStyle: 'italic' },
+  muted: { ...Typography.bodySm, color: Colors.textMuted },
 });

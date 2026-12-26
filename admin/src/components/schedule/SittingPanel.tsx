@@ -28,7 +28,7 @@ export const SittingPanel = ({ sitting, directory, heading, subheading, onChange
   const errors = validateRows(rows);
   const hasErrors = Object.keys(errors).length > 0;
 
-  const save = useAction(() => api.saveSitting(doctor.id, establishment.id, rowsToSessions(rows)), {
+  const save = useAction(() => api.saveSitting(doctor.id, establishment.id, rowsToSessions(rows, rooms)), {
     success: 'Weekly timing saved',
     onDone: () => setEditing(false)
   });
@@ -46,8 +46,8 @@ export const SittingPanel = ({ sitting, directory, heading, subheading, onChange
     <div className="px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-base font-semibold text-slate-900">{heading}</div>
-          {subheading && <div className="text-sm text-slate-500">{subheading}</div>}
+          <div className="text-base font-semibold text-ink">{heading}</div>
+          {subheading && <div className="text-sm text-subtle">{subheading}</div>}
         </div>
         {!editing && (
           <div className="flex flex-wrap gap-1.5">
@@ -91,7 +91,7 @@ export const SittingPanel = ({ sitting, directory, heading, subheading, onChange
       </div>
 
       {overrides.length > 0 && !editing && (
-        <div className="mt-3 rounded-lg bg-slate-50 px-3">
+        <div className="mt-3 rounded-lg bg-canvas px-3">
           <ChangeList overrides={overrides} directory={directory} show="none" />
         </div>
       )}

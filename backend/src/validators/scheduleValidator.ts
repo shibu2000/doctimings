@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DAYS, TIME_PATTERN, isRealDate, toMinutes } from '../lib/time.js';
+import { DAYS, TIME_PATTERN, isRealDate, istNow, toMinutes } from '../lib/time.js';
 
 export const dayOfWeekEnum = z.enum(DAYS);
 
@@ -66,8 +66,9 @@ export const createOverrideSchema = z
     internalNote: z.string().trim().max(1000).default(''),
     reportedBy: z.string().trim().max(150).optional()
   })
-  .refine(v => v.overrideType !== 'additional' || (v.newStartTime && v.newEndTime), {
-    message: 'Start and end times are required for an extra session',
+  .refine(v => v.date >= istNow().date, { message: 'Date cannot be in the past', path: ['date'] })
+  .refine(v => v.overrideType === 'unavailable' || (v.newStartTime && v.newEndTime), {
+    message: 'Start and end times are required',
     path: ['newStartTime']
   })
   .refine(v => endsAfterStart({ startTime: v.newStartTime, endTime: v.newEndTime }), {

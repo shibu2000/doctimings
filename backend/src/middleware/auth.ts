@@ -33,7 +33,7 @@ const resolveSession = async (token: string): Promise<JWTPayload | null> => {
   if (!decoded) return null;
   const [user] = await getDb().select().from(schema.users).where(eq(schema.users.id, decoded.sub));
   if (!user || user.status !== 'Active') return null;
-  if (decoded.iat && decoded.iat * 1000 + 2000 < user.updatedAt.getTime()) return null;
+  if (decoded.iat && decoded.iat * 1000 + 2000 < user.tokensValidAfter.getTime()) return null;
   return { ...decoded, email: user.email, name: user.name, role: user.role as UserRole };
 };
 

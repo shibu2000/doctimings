@@ -5,47 +5,66 @@ import * as schema from '../db/schema.js';
 import { CreateScheduleInput, UpdateScheduleInput, CreateOverrideInput } from '../validators/scheduleValidator.js';
 import { recordAudit } from '../lib/audit.js';
 import { badRequest, currentUser, fail, newId, notFound, validBody } from '../lib/http.js';
-import { canManageEstablishment, canManageSitting, getAccess } from '../lib/access.js';
-import { ensureAffiliation, resolveRoom } from '../lib/sittings.js';
-import { dayOfDate, formatTo12Hour, shiftNameFor } from '../lib/time.js';
+import {
+  accessIfSignedIn,
+  canManageEstablishment,
+  canManageSitting,
+  canSeeSitting,
+  getAccess,
+  publicDoctor,
+  publicEstablishment,
+  type Access
+} from '../lib/access.js';
+import { clashesWithSitting, ensureAffiliation, resolveRoom } from '../lib/sittings.js';
+import { dayOfDate, formatTo12Hour, shiftNameFor, toMinutes } from '../lib/time.js';
 
-const nameMaps = async () => {
+const directory = async () => {
   const db = getDb();
   const [doctors, establishments, locations] = await Promise.all([
-    db.select({ id: schema.doctors.id, name: schema.doctors.fullName, specialty: schema.doctors.specialty }).from(schema.doctors),
-    db.select({ id: schema.establishments.id, name: schema.establishments.name }).from(schema.establishments),
+    db.select().from(schema.doctors),
+    db.select().from(schema.establishments),
     db.select({ id: schema.practiceLocations.id, name: schema.practiceLocations.name }).from(schema.practiceLocations)
   ]);
   return {
     doctors: new Map(doctors.map(d => [d.id, d])),
-    establishments: new Map(establishments.map(e => [e.id, e.name])),
+    establishments: new Map(establishments.map(e => [e.id, e])),
     locations: new Map(locations.map(l => [l.id, l.name]))
   };
 };
+
+type Directory = Awaited<ReturnType<typeof directory>>;
+
+const visibleTo = (viewer: Access | null, dir: Directory) => (row: { doctorId: string; establishmentId: string }) =>
+  canSeeSitting(viewer, dir.doctors.get(row.doctorId), dir.establishments.get(row.establishmentId));
 
 const findSchedule = async (id: string) => {
   const [schedule] = await getDb().select().from(schema.schedules).where(eq(schema.schedules.id, id));
   return schedule;
 };
 
+const sittingClash = (c: Context) => badRequest(c, 'This session overlaps another session of this doctor here on the same day');
+
 export const scheduleController = {
   getSchedules: async (c: Context) => {
     const { doctorId, establishmentId, dayOfWeek } = c.req.query();
-    const [list, names] = await Promise.all([getDb().select().from(schema.schedules), nameMaps()]);
+    const [list, dir, viewer] = await Promise.all([getDb().select().from(schema.schedules), directory(), accessIfSignedIn(c)]);
+    const visible = visibleTo(viewer, dir);
 
     const data = list
       .filter(
         s =>
           (!doctorId || s.doctorId === doctorId) &&
           (!establishmentId || s.establishmentId === establishmentId) &&
-          (!dayOfWeek || s.dayOfWeek.toLowerCase() === dayOfWeek.toLowerCase())
+          (!dayOfWeek || s.dayOfWeek.toLowerCase() === dayOfWeek.toLowerCase()) &&
+          visible(s) &&
+          (s.isActive || Boolean(viewer && canManageSitting(viewer, s.doctorId, s.establishmentId)))
       )
       .map(s => ({
         ...s,
-        doctorName: names.doctors.get(s.doctorId)?.name ?? '',
-        doctorSpecialty: names.doctors.get(s.doctorId)?.specialty ?? '',
-        establishmentName: names.establishments.get(s.establishmentId) ?? '',
-        locationName: names.locations.get(s.practiceLocationId) ?? ''
+        doctorName: dir.doctors.get(s.doctorId)?.fullName ?? '',
+        doctorSpecialty: dir.doctors.get(s.doctorId)?.specialty ?? '',
+        establishmentName: dir.establishments.get(s.establishmentId)?.name ?? '',
+        locationName: dir.locations.get(s.practiceLocationId) ?? ''
       }));
 
     return c.json({ success: true, data, total: data.length });
@@ -57,15 +76,23 @@ export const scheduleController = {
     const schedule = await findSchedule(id);
     if (!schedule) return notFound(c, `Schedule ${id} was not found`);
 
-    const [[doctor], [establishment], [location]] = await Promise.all([
+    const [[doctor], [establishment], [location], viewer] = await Promise.all([
       db.select().from(schema.doctors).where(eq(schema.doctors.id, schedule.doctorId)),
       db.select().from(schema.establishments).where(eq(schema.establishments.id, schedule.establishmentId)),
-      db.select().from(schema.practiceLocations).where(eq(schema.practiceLocations.id, schedule.practiceLocationId))
+      db.select().from(schema.practiceLocations).where(eq(schema.practiceLocations.id, schedule.practiceLocationId)),
+      accessIfSignedIn(c)
     ]);
+    const manager = Boolean(viewer && canManageSitting(viewer, schedule.doctorId, schedule.establishmentId));
+    if (!canSeeSitting(viewer, doctor, establishment) || (!schedule.isActive && !manager)) {
+      return notFound(c, `Schedule ${id} was not found`);
+    }
 
+    const room = location ? { id: location.id, name: location.name, roomDesignation: location.roomDesignation, floor: location.floor } : null;
     return c.json({
       success: true,
-      data: { ...schedule, doctor: doctor ?? null, establishment: establishment ?? null, location: location ?? null }
+      data: manager
+        ? { ...schedule, doctor, establishment, location: location ?? null }
+        : { ...schedule, doctor: publicDoctor(doctor), establishment: publicEstablishment(establishment), location: room }
     });
   },
 
@@ -84,6 +111,8 @@ export const scheduleController = {
       ? canManageSitting(access, doctor.id, body.establishmentId)
       : canManageEstablishment(access, body.establishmentId);
     if (!allowed) return fail(c, 403, 'FORBIDDEN', 'You can only change timing at your own establishments');
+
+    if (await clashesWithSitting(db, doctor.id, body.establishmentId, body)) return sittingClash(c);
 
     const room = resolveRoom(locations, body.practiceLocationId);
     await ensureAffiliation(db, doctor, body.establishmentId);
@@ -134,9 +163,15 @@ export const scheduleController = {
       body.roomNumber = room.roomDesignation;
     }
 
-    const startTime = body.startTime ?? existing.startTime;
-    const endTime = body.endTime ?? existing.endTime;
-    if (startTime >= endTime) return badRequest(c, 'End time must be after start time');
+    const slot = {
+      dayOfWeek: body.dayOfWeek ?? existing.dayOfWeek,
+      startTime: body.startTime ?? existing.startTime,
+      endTime: body.endTime ?? existing.endTime
+    };
+    if (toMinutes(slot.startTime) >= toMinutes(slot.endTime)) return badRequest(c, 'End time must be after start time');
+    if ((body.isActive ?? existing.isActive) && (await clashesWithSitting(db, existing.doctorId, existing.establishmentId, slot, id))) {
+      return sittingClash(c);
+    }
 
     const [schedule] = await db
       .update(schema.schedules)
@@ -177,7 +212,8 @@ export const scheduleController = {
 
   getOverrides: async (c: Context) => {
     const { doctorId, establishmentId, date, from } = c.req.query();
-    const [list, names] = await Promise.all([getDb().select().from(schema.scheduleOverrides), nameMaps()]);
+    const [list, dir, viewer] = await Promise.all([getDb().select().from(schema.scheduleOverrides), directory(), accessIfSignedIn(c)]);
+    const visible = visibleTo(viewer, dir);
 
     const data = list
       .filter(
@@ -185,13 +221,14 @@ export const scheduleController = {
           (!doctorId || o.doctorId === doctorId) &&
           (!establishmentId || o.establishmentId === establishmentId) &&
           (!date || o.date === date) &&
-          (!from || o.date >= from)
+          (!from || o.date >= from) &&
+          visible(o)
       )
       .sort((a, b) => a.date.localeCompare(b.date))
       .map(({ internalNote: _, ...o }) => ({
         ...o,
-        doctorName: names.doctors.get(o.doctorId)?.name ?? '',
-        establishmentName: names.establishments.get(o.establishmentId) ?? ''
+        doctorName: dir.doctors.get(o.doctorId)?.fullName ?? '',
+        establishmentName: dir.establishments.get(o.establishmentId)?.name ?? ''
       }));
 
     return c.json({ success: true, data, total: data.length });
@@ -229,13 +266,11 @@ export const scheduleController = {
     }
 
     const dayOfWeek = dayOfDate(body.date);
-    const standardShift =
-      body.standardShift ||
-      daySchedules
-        .filter(s => s.dayOfWeek === dayOfWeek)
-        .map(s => `${s.startTime}-${s.endTime}`)
-        .join(', ') ||
-      'No regular session';
+    const regular = daySchedules.filter(s => s.isActive && s.dayOfWeek === dayOfWeek);
+    if (body.overrideType === 'changed' && !regular.length) {
+      return badRequest(c, 'The doctor has no regular session that day. Add an extra session instead.');
+    }
+    const standardShift = body.standardShift || regular.map(s => `${s.startTime}-${s.endTime}`).join(', ') || 'No regular session';
 
     if (body.overrideType !== 'additional') {
       const superseded = sameDay.filter(o => o.overrideType !== 'additional').map(o => o.id);

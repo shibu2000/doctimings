@@ -5,12 +5,17 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAction, type Directory } from '../lib/directory';
 import { mapsUrl } from '../lib/geo';
+import { clinicUrl, posterUrl } from '../lib/publicUrls';
 import { relativeTime } from '../lib/time';
 import type { Doctor, Establishment } from '../lib/types';
 import { WithDirectory } from '../components/layout/WithDirectory';
 import { DoctorPicker } from '../components/doctors/DoctorPicker';
 import { EstablishmentAccessCard } from '../components/access/EstablishmentAccessCard';
 import { EstablishmentForm } from '../components/establishments/EstablishmentForm';
+import { PublicPageCard } from '../components/layout/PublicPageCard';
+import { PlanBadge } from '../components/plans/PlanBadge';
+import { PlanCard } from '../components/plans/PlanCard';
+import { PatientInterestCard } from '../components/stats/PatientInterestCard';
 import { AvailabilityDialog, type AvailabilityPreset } from '../components/schedule/AvailabilityDialog';
 import { SittingPanel } from '../components/schedule/SittingPanel';
 import { WeekTimingEditor } from '../components/schedule/WeekTimingEditor';
@@ -24,29 +29,30 @@ import { Card, CardHeader, EmptyState, PageHeader } from '../components/ui/Layou
 const AddDoctorHere = ({ establishment, directory, onDone }: { establishment: Establishment; directory: Directory; onDone: () => void }) => {
   const navigate = useNavigate();
   const [doctor, setDoctor] = useState<Doctor | null>(null);
-  const [rows, setRows] = useState<TimingRow[]>(() => [newRow({ roomId: directory.rooms(establishment.id)[0]?.id ?? '' })]);
+  const rooms = directory.rooms(establishment.id);
+  const [rows, setRows] = useState<TimingRow[]>(() => [newRow({ roomId: rooms[0]?.id ?? '' })]);
   const [submitted, setSubmitted] = useState(false);
   const errors = validateRows(rows);
-  const save = useAction(() => api.saveSitting(doctor!.id, establishment.id, rowsToSessions(rows)), {
+  const save = useAction(() => api.saveSitting(doctor!.id, establishment.id, rowsToSessions(rows, rooms)), {
     success: () => `${doctor?.fullName} added to ${establishment.name}`,
     onDone
   });
   const already = directory.doctors.filter(d => d.affiliatedEstablishmentIds.includes(establishment.id)).map(d => d.id);
 
   return (
-    <div className="px-5 py-4 space-y-4 bg-teal-50/40">
+    <div className="px-5 py-4 space-y-4 bg-primary-tint/40">
       {doctor ? (
         <>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-900">{doctor.fullName}</p>
-              <p className="text-sm text-slate-500">{doctor.specialty}</p>
+              <p className="text-sm font-semibold text-ink">{doctor.fullName}</p>
+              <p className="text-sm text-subtle">{doctor.specialty}</p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setDoctor(null)}>
               Change
             </Button>
           </div>
-          <WeekTimingEditor rows={rows} onChange={setRows} rooms={directory.rooms(establishment.id)} errors={submitted ? errors : {}} />
+          <WeekTimingEditor rows={rows} onChange={setRows} rooms={rooms} errors={submitted ? errors : {}} />
           <div className="flex gap-2">
             <Button
               loading={save.isPending}
@@ -64,9 +70,9 @@ const AddDoctorHere = ({ establishment, directory, onDone }: { establishment: Es
         </>
       ) : (
         <>
-          <p className="text-sm font-semibold text-slate-900">Add a doctor who sits here</p>
+          <p className="text-sm font-semibold text-ink">Add a doctor who sits here</p>
           <DoctorPicker doctors={directory.doctors} exclude={already} onPick={setDoctor} />
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>Not in the list?</span>
             <Button variant="secondary" size="sm" icon={<UserPlus className="w-3.5 h-3.5" />} onClick={() => navigate(`/doctors/new?establishment=${establishment.id}`)}>
               Add a new doctor
@@ -110,8 +116,8 @@ const RoomsCard = ({ establishment, directory }: { establishment: Establishment;
               </form>
             ) : (
               <>
-                <DoorOpen className="w-4 h-4 text-slate-400" />
-                <span className="flex-1 text-sm text-slate-800">{r.roomDesignation || r.name}</span>
+                <DoorOpen className="w-4 h-4 text-faint" />
+                <span className="flex-1 text-sm text-ink">{r.roomDesignation || r.name}</span>
                 <Button variant="ghost" size="icon" aria-label={`Rename ${r.name}`} onClick={() => setEditing({ id: r.id, name: r.roomDesignation || r.name })}>
                   <Pencil className="w-3.5 h-3.5" />
                 </Button>
@@ -162,7 +168,7 @@ const EstablishmentView = ({ directory, id }: { directory: Directory; id: string
   if (!establishment) {
     return (
       <Card className="max-w-lg">
-        <EmptyState title="Establishment not found" action={<Button onClick={() => navigate('/establishments')}>Back to establishments</Button>} />
+        <EmptyState title="Establishment not found" description="It may have been deleted." action={<Button onClick={() => navigate('/establishments')}>Back to establishments</Button>} />
       </Card>
     );
   }
@@ -176,18 +182,19 @@ const EstablishmentView = ({ directory, id }: { directory: Directory; id: string
         title={
           <span className="inline-flex flex-wrap items-center gap-2">
             {establishment.name}
+            <PlanBadge establishment={establishment} today={directory.today.date} />
             {!establishment.isActive && <Badge>Hidden from patients</Badge>}
           </span>
         }
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>{establishment.type}</span>
-            <a href={mapsUrl(establishment.latitude, establishment.longitude)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-teal-700">
+            <a href={mapsUrl(establishment.latitude, establishment.longitude)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-primary">
               <MapPin className="w-3.5 h-3.5" />
               {[establishment.address, establishment.subDistrict, establishment.district, establishment.pinCode].filter(Boolean).join(', ')}
             </a>
             {establishment.phone && (
-              <a href={`tel:${establishment.phone}`} className="inline-flex items-center gap-1 hover:text-teal-700">
+              <a href={`tel:${establishment.phone}`} className="inline-flex items-center gap-1 hover:text-primary">
                 <Phone className="w-3.5 h-3.5" />
                 {establishment.phone}
               </a>
@@ -220,7 +227,7 @@ const EstablishmentView = ({ directory, id }: { directory: Directory; id: string
               )
             }
           />
-          <div className="divide-y divide-slate-100 border-t border-slate-100">
+          <div className="divide-y divide-soft border-t border-soft">
             {adding && <AddDoctorHere establishment={establishment} directory={directory} onDone={() => setAdding(false)} />}
             {sittings.map(s => (
               <SittingPanel
@@ -228,7 +235,7 @@ const EstablishmentView = ({ directory, id }: { directory: Directory; id: string
                 sitting={s}
                 directory={directory}
                 heading={
-                  <Link to={`/doctors/${s.doctor.id}`} className="hover:text-teal-700">
+                  <Link to={`/doctors/${s.doctor.id}`} className="hover:text-primary">
                     {s.doctor.fullName}
                   </Link>
                 }
@@ -249,29 +256,32 @@ const EstablishmentView = ({ directory, id }: { directory: Directory; id: string
         <div className="space-y-6">
           <Card>
             <div className="px-5 py-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Last checked</p>
-              <p className="text-sm text-slate-800">{relativeTime(establishment.updatedAt)}</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-subtle">Last checked</p>
+              <p className="text-sm text-ink">{relativeTime(establishment.updatedAt)}</p>
               <Button variant="secondary" size="sm" className="mt-2" icon={<CheckCheck className="w-3.5 h-3.5" />} loading={markChecked.isPending} onClick={() => markChecked.mutate(undefined)}>
                 Details are still correct
               </Button>
               {(establishment.proprietorName || establishment.licenseNumber) && (
-                <dl className="mt-3 pt-3 border-t border-slate-100 space-y-2 text-sm">
+                <dl className="mt-3 pt-3 border-t border-soft space-y-2 text-sm">
                   {establishment.proprietorName && (
                     <div>
-                      <dt className="text-xs text-slate-500">Owner / contact</dt>
-                      <dd className="text-slate-800">{establishment.proprietorName}</dd>
+                      <dt className="text-xs text-subtle">Owner / contact</dt>
+                      <dd className="text-ink">{establishment.proprietorName}</dd>
                     </div>
                   )}
                   {establishment.licenseNumber && (
                     <div>
-                      <dt className="text-xs text-slate-500">Licence</dt>
-                      <dd className="text-slate-800">{establishment.licenseNumber}</dd>
+                      <dt className="text-xs text-subtle">Licence</dt>
+                      <dd className="text-ink">{establishment.licenseNumber}</dd>
                     </div>
                   )}
                 </dl>
               )}
             </div>
           </Card>
+          <PublicPageCard record={establishment} kind="establishment" url={clinicUrl(establishment)} posterUrl={posterUrl(establishment)} />
+          <PlanCard establishment={establishment} today={directory.today.date} />
+          <PatientInterestCard establishment={establishment} today={directory.today.date} />
           <EstablishmentAccessCard establishment={establishment} />
           <RoomsCard establishment={establishment} directory={directory} />
         </div>
@@ -313,5 +323,5 @@ const EstablishmentView = ({ directory, id }: { directory: Directory; id: string
 
 export const EstablishmentPage = () => {
   const { id = '' } = useParams();
-  return <WithDirectory>{directory => <EstablishmentView directory={directory} id={id} />}</WithDirectory>;
+  return <WithDirectory>{directory => <EstablishmentView key={id} directory={directory} id={id} />}</WithDirectory>;
 };

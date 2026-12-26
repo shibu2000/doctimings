@@ -1,16 +1,3 @@
-export type DoctorSpecialty =
-  | 'General Medicine'
-  | 'Pediatrics'
-  | 'Dermatology'
-  | 'Orthopedics'
-  | 'Gynecology & Obs'
-  | 'Cardiology'
-  | 'General Surgery'
-  | 'Pulmonology'
-  | 'ENT'
-  | 'Ophthalmology'
-  | 'Dentistry';
-
 export type AvailabilityStatus =
   | 'available_today'
   | 'scheduled_today'
@@ -37,6 +24,53 @@ export type DayOfWeek =
   | 'Sunday';
 
 export type OverrideType = 'unavailable' | 'changed' | 'additional';
+
+export type VerificationStatus = 'Verified' | 'Needs Review' | 'Pending';
+
+export type PlanName = 'Free' | 'Partner';
+
+export type LiveStatus = 'late' | 'arrived' | 'left';
+
+export interface LiveUpdate {
+  id: string;
+  doctorId: string;
+  establishmentId: string;
+  date: string;
+  status: LiveStatus;
+  expectedAt: string | null;
+  currentToken: number | null;
+  tokensFull: boolean;
+  note: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface LivePatch {
+  status?: LiveStatus;
+  expectedAt?: string | null;
+  currentToken?: number | null;
+  advanceToken?: true;
+  tokensFull?: boolean;
+  note?: string;
+}
+
+export interface SessionWindow {
+  start: string;
+  end: string;
+  kind: 'regular' | 'changed' | 'extra';
+}
+
+export interface LiveSitting {
+  key: string;
+  doctorId: string;
+  doctorName: string;
+  establishmentId: string;
+  establishmentName: string;
+  sessions: SessionWindow[];
+  live: LiveUpdate | null;
+  canUse: boolean;
+  planExpired: boolean;
+}
 
 export interface PartnerUser {
   id: string;
@@ -70,13 +104,17 @@ export interface Establishment {
   licenseNumber: string;
   latitude: number;
   longitude: number;
-  verificationStatus: 'Verified' | 'Needs Review' | 'Pending';
+  verificationStatus: VerificationStatus;
   accountStatus: 'Platform Managed' | 'Invitation Pending' | 'Account Active';
   isActive: boolean;
   memberRole?: 'Owner' | 'Staff';
+  plan?: PlanName;
+  planExpiresAt?: string | null;
+  activePlan?: PlanName;
+  features?: string[];
   practiceLocations?: PracticeLocation[];
-  doctorsCount?: number;
-  lastUpdated?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface DoctorScheduleSlot {
@@ -84,16 +122,18 @@ export interface DoctorScheduleSlot {
   doctorId: string;
   establishmentId: string;
   practiceLocationId?: string;
-  roomName?: string;
+  locationName?: string;
   doctorName?: string;
+  establishmentName?: string;
   roomNumber?: string;
   dayOfWeek: DayOfWeek;
   shiftName: string;
-  startTime: string; // e.g. "17:00" or "5:00 PM"
-  endTime: string;   // e.g. "19:00" or "7:00 PM"
+  startTime: string;
+  endTime: string;
+  tokenPolicy?: string;
   maxTokens?: number;
-  consultationFee?: number;
   isActive: boolean;
+  updatedAt?: string;
 }
 
 export interface TemporaryOverride {
@@ -103,21 +143,20 @@ export interface TemporaryOverride {
   doctorName?: string;
   establishmentId: string;
   establishmentName?: string;
-  overrideDate: string; // YYYY-MM-DD
+  overrideDate: string;
   overrideType: OverrideType;
   note: string;
-  delayMinutes?: number;
+  standardShift?: string;
   startTime?: string;
   endTime?: string;
-  originalStartTime?: string;
-  originalEndTime?: string;
+  reportedBy?: string;
   createdAt?: string;
 }
 
 export interface Doctor {
   id: string;
   fullName: string;
-  specialty: DoctorSpecialty | string;
+  specialty: string;
   registrationNumber: string;
   council: string;
   qualifications: string;
@@ -126,58 +165,12 @@ export interface Doctor {
   email?: string;
   languages: string[];
   photoUrl?: string;
-  verificationStatus: 'Verified' | 'Needs Review' | 'Pending';
+  verificationStatus: VerificationStatus;
   isActive: boolean;
-  consultationFee?: number;
   affiliatedEstablishmentIds?: string[];
   schedules?: DoctorScheduleSlot[];
-  todayAvailability?: {
-    isAvailable: boolean;
-    day: string;
-    shift?: string;
-    timing?: string;
-    room?: string;
-    isDelayed?: boolean;
-    delayMinutes?: number;
-    delayReason?: string;
-    isCancelled?: boolean;
-    currentToken?: number;
-    totalTokens?: number;
-  };
-}
-
-export interface TeamMember {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  role: 'Establishment Admin' | 'Counter Staff';
-  status: 'Active' | 'Invited' | 'Suspended';
-  isCurrentUser?: boolean;
-  lastActive?: string;
-}
-
-export interface NotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  type: 'urgent' | 'warning' | 'info' | 'success';
-  timestamp: string;
-  read: boolean;
-  link?: string;
-}
-
-export interface AttentionItem {
-  id: string;
-  title: string;
-  category: 'Schedule update required' | 'Information update' | 'Roster notice';
-  severity: 'Urgent' | 'Quarterly' | 'Routine';
-  description: string;
-  actionText: string;
-  doctorName?: string;
-  timing?: string;
-  scheduleId?: string;
-  doctorId?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type AccessRole = 'Owner' | 'Staff' | 'Doctor';
@@ -215,4 +208,39 @@ export interface TeamView {
 export interface CreatedInvite {
   invitation: InvitationView;
   code: string;
+}
+
+export interface PlatformMeta {
+  specialties: string[];
+  establishmentTypes: string[];
+  plans: string[];
+}
+
+export type StatRange = 7 | 30 | 90;
+
+export interface StatTotals {
+  views: number;
+  calls: number;
+  directions: number;
+  shares: number;
+}
+
+export type StatMetric = keyof StatTotals;
+
+export interface DailyStat extends StatTotals {
+  date: string;
+}
+
+export interface DoctorStat extends StatTotals {
+  doctorId: string;
+  fullName: string;
+}
+
+export interface EstablishmentStats {
+  days: StatRange;
+  locked: boolean;
+  totals: StatTotals;
+  previousTotals: StatTotals | null;
+  daily: DailyStat[];
+  doctors: DoctorStat[];
 }

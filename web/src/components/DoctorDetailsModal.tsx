@@ -1,21 +1,25 @@
 "use client";
 
-import React from "react";
-import Image from "next/image";
-import { Doctor } from "@/types";
-import { formatTo12Hour, formatShiftString } from "@/lib/formatTime";
-import { 
-  X, 
-  Building2, 
-  Clock, 
-  Phone, 
-  ShieldCheck, 
-  Calendar,
-  Ticket,
-  Smartphone,
-  Languages,
-  User
-} from "lucide-react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
+import { X, ArrowUpRight, Building2, Clock, Phone, ShieldCheck, CalendarDays, Ticket, Smartphone, Languages, Navigation, Info, Radio } from "lucide-react";
+import type { Doctor } from "@/types";
+import { timeRange } from "@/lib/formatTime";
+import { availabilityStatus, nextSittingDay, sortDays } from "@/lib/availability";
+import { specialtyLabel } from "@/lib/specialty";
+import { dayName, districtName, languageList, localizeShift, shiftName } from "@/i18n/format";
+import { useI18n } from "@/i18n/client";
+import { STATUS_TONE } from "@/components/AvailabilityBadge";
+import { DoctorAvatar } from "@/components/DoctorAvatar";
+import { Modal } from "@/components/Modal";
+import { LiveBadge, LiveStatus } from "@/components/LiveStatus";
+import { isStale, liveSummary } from "@/lib/live";
+import { useNow } from "@/hooks/useNow";
+import { trackEvent } from "@/lib/api";
+import { button } from "@/lib/ui";
+import { PANEL } from "@/lib/tone";
+import { ShareButton } from "@/components/ShareButton";
+import { doctorPath } from "@/lib/slug";
 
 interface DoctorDetailsModalProps {
   doctor: Doctor | null;
@@ -23,208 +27,274 @@ interface DoctorDetailsModalProps {
   onOpenAppModal: () => void;
 }
 
-export const DoctorDetailsModal: React.FC<DoctorDetailsModalProps> = ({
+const mapsLink = (latitude: number, longitude: number) =>
+  `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+
+const DoctorDetails: React.FC<{ doctor: Doctor; titleId: string; onClose: () => void; onOpenAppModal: () => void }> = ({
   doctor,
+  titleId,
   onClose,
   onOpenAppModal,
 }) => {
-  if (!doctor) return null;
+  const { lang, t, href } = useI18n();
+  const m = t.doctorModal;
+  const status = availabilityStatus(doctor);
+  const today = doctor.todayAvailability;
+  const nextDay = status === "available" ? null : nextSittingDay(doctor, lang);
+  const establishments = doctor.affiliatedEstablishments ?? [];
+  const schedulesByDay = sortDays((doctor.schedules ?? []).map((s) => s.dayOfWeek)).map((day) => ({
+    day,
+    items: doctor.schedules.filter((s) => s.dayOfWeek === day).sort((a, b) => a.startTime.localeCompare(b.startTime)),
+  }));
+  const now = useNow();
+  const liveEntries = establishments.flatMap((est) => {
+    const live = doctor.live?.find((l) => l.establishmentId === est.id);
+    return live ? [{ est, live, stale: isStale(live, now) }] : [];
+  });
+  const currentLive = new Map(liveEntries.filter((e) => !e.stale).map((e) => [e.est.id, e.live]));
+  const liveNow = currentLive.size > 0;
+  const liveText = liveEntries.map(({ est, live, stale }) => `${est.name}: ${liveSummary(live, stale, lang)}`).join(". ");
+  const [initialLiveText] = useState(liveText);
+  const announcement = liveText === initialLiveText ? "" : liveText || t.live.cleared;
+  const viewEstablishmentId = doctor.primaryEstablishment?.id ?? establishments[0]?.id;
+  const viewTracked = useRef(false);
+
+  useEffect(() => {
+    if (viewTracked.current || !viewEstablishmentId) return;
+    viewTracked.current = true;
+    trackEvent("view", viewEstablishmentId, doctor.id);
+  }, [doctor.id, viewEstablishmentId]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
-      <div 
-        className="w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
-        role="dialog"
-        aria-modal="true"
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-900 text-base sm:text-lg">Doctor Profile & Chambers</span>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
+    <>
+      <div className="flex items-center justify-between gap-2 pl-5 pr-3 py-2.5 border-b border-border">
+        <span className="font-bold text-ink text-base truncate">{m.profile}</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <Link href={href(doctorPath(doctor))} className={button("ghost", "sm")}>
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+            <span className="hidden min-[400px]:inline">{m.openFullPage}</span>
+            <span className="min-[400px]:hidden">{m.fullPage}</span>
+          </Link>
+          <ShareButton doctor={doctor} placement="down" />
+          <button type="button" onClick={onClose} className={button("subtle", "icon")} aria-label={t.common.close}>
+            <X className="size-5" aria-hidden="true" />
           </button>
         </div>
+      </div>
 
-        <div className="overflow-y-auto flex-1 p-5 flex flex-col gap-6">
-          <div className="flex items-start gap-4">
-            <div className="relative w-20 h-20 rounded-2xl overflow-hidden bg-teal-50 border border-teal-100 shrink-0">
-              {doctor.photoUrl ? (
-                <Image
-                  src={doctor.photoUrl}
-                  alt={doctor.fullName}
-                  fill
-                  className="object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-teal-700">
-                  <User className="w-10 h-10" />
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col min-w-0">
-              <h2 className="text-xl font-bold text-slate-900 leading-tight">
-                {doctor.fullName}
-              </h2>
-              <span className="text-sm font-semibold text-teal-800 mt-0.5">
-                {doctor.specialty}
-              </span>
-              <p className="text-xs text-slate-600 mt-1">
-                {doctor.qualifications}
-              </p>
-              <div className="flex items-center gap-1.5 text-xs text-teal-800 font-medium mt-1.5">
-                <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0" />
-                <span>Registration: {doctor.registrationNumber} ({doctor.council})</span>
+      <div className="overflow-y-auto overscroll-contain flex-1 p-4 sm:p-5 flex flex-col gap-6">
+        <div className="flex items-start gap-3 sm:gap-4">
+          <DoctorAvatar
+            name={doctor.fullName}
+            photoUrl={doctor.photoUrl}
+            sizes="80px"
+            className="size-16 sm:size-20 rounded-2xl"
+            textClassName="text-2xl"
+          />
+          <div className="flex flex-col min-w-0">
+            <h2 id={titleId} className="text-lg sm:text-xl font-bold text-ink leading-tight text-balance">
+              {doctor.fullName}
+            </h2>
+            <span className="text-sm font-semibold text-primary mt-0.5">{specialtyLabel(doctor.specialty, lang)}</span>
+            {doctor.qualifications && <p className="text-xs text-muted mt-1">{doctor.qualifications}</p>}
+            {doctor.registrationNumber && (
+              <div className="flex items-center gap-1.5 text-xs text-primary-dark font-medium mt-1.5">
+                <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                <span>{t.common.registration(doctor.registrationNumber, doctor.council)}</span>
               </div>
-              {doctor.languages?.length > 0 && (
-                <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
-                  <Languages className="w-3.5 h-3.5 shrink-0" />
-                  <span>Languages: {doctor.languages.join(", ")}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {doctor.todayAvailability && (
-            <div className={`p-3.5 rounded-xl border flex flex-col gap-1.5 ${
-              doctor.todayAvailability.isAvailable
-                ? "bg-emerald-50/70 border-emerald-200 text-emerald-950"
-                : "bg-slate-50 border-slate-200 text-slate-800"
-            }`}>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${doctor.todayAvailability.isAvailable ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-                  {doctor.todayAvailability.isAvailable ? "Available Today" : "Not Scheduled Today"}
-                </span>
-                <span className="text-xs font-semibold text-slate-500">{doctor.todayAvailability.day}</span>
-              </div>
-              {doctor.todayAvailability.shifts.length > 0 && (
-                <div className="flex items-center gap-1.5 text-xs text-slate-700">
-                  <Clock className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                  <span className="font-semibold">Today&apos;s Visits:</span>
-                  <span>{doctor.todayAvailability.shifts.map(formatShiftString).join(", ")}</span>
-                </div>
-              )}
-              {doctor.todayAvailability.note && (
-                <p className="text-xs text-amber-800 font-medium">
-                  {formatShiftString(doctor.todayAvailability.note)}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="p-4 rounded-xl bg-teal-50/80 border border-teal-200/80 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Smartphone className="w-5 h-5 text-teal-700 shrink-0" />
-              <div className="flex flex-col">
-                <span className="text-xs font-bold text-teal-950">Get the DocTimings Mobile App</span>
-                <span className="text-[11px] text-teal-800">Save visits, access chamber schedules offline &amp; get doctor updates</span>
-              </div>
-            </div>
-            <button
-              onClick={onOpenAppModal}
-              className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shrink-0 cursor-pointer"
-            >
-              Get App
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Calendar className="w-4 h-4 text-teal-700" />
-              <span>Weekly Visiting Schedule</span>
-            </div>
-
-            {doctor.schedules.length === 0 ? (
-              <div className="p-4 rounded-xl bg-slate-50 text-slate-500 text-xs text-center border border-slate-200">
-                No active recurring schedules published currently. Please contact chamber directly.
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {doctor.schedules.map((sch) => {
-                  const est = doctor.affiliatedEstablishments.find((e) => e.id === sch.establishmentId);
-                  return (
-                    <div
-                      key={sch.id}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col gap-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-teal-900 bg-teal-100/70 px-2 py-0.5 rounded-md">
-                          {sch.dayOfWeek}
-                        </span>
-                        <div className="flex items-center gap-1 text-xs font-bold text-slate-900">
-                          <Clock className="w-3.5 h-3.5 text-teal-700" />
-                          <span>{formatTo12Hour(sch.startTime)} – {formatTo12Hour(sch.endTime)}</span>
-                        </div>
-                      </div>
-
-                      <div className="text-xs text-slate-700 font-medium">
-                        {sch.shiftName}
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200/60">
-                        <span className="truncate">{est?.name || "Chamber"} · {sch.roomNumber}</span>
-                        <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
-                          <Ticket className="w-3 h-3 text-teal-600" />
-                          {sch.tokenPolicy}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+            )}
+            {doctor.languages?.length > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-muted mt-1">
+                <Languages className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.common.speaks(languageList(doctor.languages, lang))}</span>
               </div>
             )}
           </div>
+        </div>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Building2 className="w-4 h-4 text-teal-700" />
-              <span>Affiliated Chambers & Clinics</span>
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </p>
+
+        {liveEntries.length > 0 && (
+          <section className="flex flex-col gap-2.5" aria-labelledby={`${titleId}-live`}>
+            <h3 id={`${titleId}-live`} className="flex items-center gap-2 text-sm font-bold text-ink">
+              <Radio className="w-4 h-4 text-primary" aria-hidden="true" />
+              {t.live.fromChamber}
+            </h3>
+            {liveEntries.map(({ est, live }) => (
+              <LiveStatus key={est.id} live={live} place={est.name} />
+            ))}
+          </section>
+        )}
+
+        <div className={`${PANEL} flex flex-col gap-1.5 text-ink ${STATUS_TONE[status].panel}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+              <span className={`size-2 rounded-full ${STATUS_TONE[status].dot}`} aria-hidden="true" />
+              {liveNow ? m.scheduleStatus(t.status[status]) : t.status[status]}
+            </span>
+            {today?.day && <span className="text-xs font-semibold text-muted">{dayName(today.day, lang)}</span>}
+          </div>
+          {status === "available" && today.shifts.length > 0 && (
+            <div className="flex items-start gap-1.5 text-xs text-ink">
+              <Clock className="w-3.5 h-3.5 text-success-strong shrink-0 mt-px" />
+              <span>
+                <span className="font-semibold">{t.doctorCard.today}</span>
+                {today.shifts.map((shift) => localizeShift(shift, lang)).join(" · ")}
+              </span>
             </div>
+          )}
+          {status === "cancelled" && (
+            <p className="text-xs text-danger-strong font-medium">
+              {today?.note ? localizeShift(today.note, lang) : m.cancelled}
+            </p>
+          )}
+          {status === "no_schedule" && (
+            <p className="text-xs text-muted">{m.notListed}</p>
+          )}
+          {status !== "cancelled" && today?.note && (
+            <p className="text-xs text-warning-strong font-medium">{localizeShift(today.note, lang)}</p>
+          )}
+          {nextDay && (
+            <p className="text-xs text-muted">
+              {t.doctorCard.nextSitting}
+              <span className="font-semibold text-ink">{nextDay}</span>
+            </p>
+          )}
+        </div>
 
+        <section className="flex flex-col gap-3" aria-labelledby={`${titleId}-weekly`}>
+          <h3 id={`${titleId}-weekly`} className="flex items-center gap-2 text-sm font-bold text-ink">
+            <CalendarDays className="w-4 h-4 text-primary" />
+            {m.weekly}
+          </h3>
+          {schedulesByDay.length === 0 ? (
+            <p className={`${PANEL} bg-canvas border-border border-dashed text-muted text-xs text-center`}>
+              {m.noRegular}
+            </p>
+          ) : (
             <div className="flex flex-col gap-2.5">
-              {doctor.affiliatedEstablishments.map((est) => (
+              {schedulesByDay.map(({ day, items }) => (
                 <div
-                  key={est.id}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-2"
+                  key={day}
+                  className={`${PANEL} flex flex-col gap-2 ${day === today?.day ? "border-primary/40 bg-primary-tint" : "border-border bg-canvas/60"}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">{est.name}</h4>
-                      <p className="text-xs text-slate-500 mt-0.5">{est.address}</p>
-                      <span className="text-[11px] text-teal-800 font-medium">{est.subDistrict}, {est.district} · PIN {est.pinCode}</span>
-                    </div>
+                  <span
+                    className={`self-start inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-bold uppercase tracking-wider ${
+                      day === today?.day ? "bg-primary border-primary text-white" : "bg-surface border-border text-primary-dark"
+                    }`}
+                  >
+                    {dayName(day, lang)}
+                    {day === today?.day ? m.todaySuffix : ""}
+                  </span>
+                  {items.map((sch) => {
+                    const est = establishments.find((e) => e.id === sch.establishmentId);
+                    const place = [est?.name, sch.roomNumber].filter(Boolean).join(" · ");
+                    return (
+                      <div key={sch.id} className="flex flex-col gap-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1 font-bold text-ink">
+                            <Clock className="w-3.5 h-3.5 text-primary" />
+                            {timeRange(sch.startTime, sch.endTime, lang)}
+                          </span>
+                          {sch.shiftName && <span className="text-muted font-medium">{shiftName(sch.shiftName, lang)}</span>}
+                        </div>
+                        {(place || sch.tokenPolicy) && (
+                          <div className="flex items-center justify-between gap-2 text-muted">
+                            <span className="truncate">{place}</span>
+                            {sch.tokenPolicy && (
+                              <span className="flex items-center gap-1 text-[11px] font-semibold text-ink shrink-0">
+                                <Ticket className="w-3 h-3 text-primary" />
+                                {sch.tokenPolicy}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
+        {establishments.length > 0 && (
+          <section className="flex flex-col gap-3" aria-labelledby={`${titleId}-chambers`}>
+            <h3 id={`${titleId}-chambers`} className="flex items-center gap-2 text-sm font-bold text-ink">
+              <Building2 className="w-4 h-4 text-primary" />
+              {m.chambers}
+            </h3>
+            <div className="flex flex-col gap-2.5">
+              {establishments.map((est) => (
+                <div key={est.id} className={`${PANEL} border-border bg-surface flex items-start justify-between gap-3`}>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold text-ink text-pretty">{est.name}</h4>
+                    {currentLive.has(est.id) && <LiveBadge live={currentLive.get(est.id)!} className="mt-1" />}
+                    {est.address && <p className="text-xs text-muted mt-0.5">{est.address}</p>}
+                    <span className="text-[11px] text-primary-dark font-medium">
+                      {[est.subDistrict, districtName(est.district, lang)].filter(Boolean).join(", ")}
+                      {est.pinCode ? ` · ${t.common.pin(est.pinCode)}` : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {Number.isFinite(est.latitude) && Number.isFinite(est.longitude) && (
+                      <a
+                        href={mapsLink(est.latitude, est.longitude)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => trackEvent("directions", est.id, doctor.id)}
+                        className={button("secondary", "icon")}
+                        aria-label={t.common.directionsAria(est.name)}
+                      >
+                        <Navigation className="size-4" aria-hidden="true" />
+                      </a>
+                    )}
                     {est.phone && (
                       <a
                         href={`tel:${est.phone}`}
-                        className="p-2 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 transition-colors shrink-0"
-                        aria-label={`Call ${est.name}`}
+                        onClick={() => trackEvent("call", est.id, doctor.id)}
+                        className={button("primary", "icon")}
+                        aria-label={t.common.callAria(est.name)}
                       >
-                        <Phone className="w-4 h-4" />
+                        <Phone className="size-4" aria-hidden="true" />
                       </a>
                     )}
                   </div>
                 </div>
               ))}
             </div>
-          </div>
-        </div>
+          </section>
+        )}
 
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end">
-          <button
-            onClick={onClose}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs transition-colors cursor-pointer"
-          >
-            Close
+        <p className="flex items-start gap-2 text-[11px] text-muted leading-relaxed">
+          <Info className="w-3.5 h-3.5 shrink-0 mt-px" />
+          {m.note}
+        </p>
+
+        <div className={`${PANEL} bg-primary-tint border-primary-soft flex items-center justify-between gap-3`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Smartphone className="w-5 h-5 text-primary shrink-0" />
+            <div className="flex flex-col">
+              <span className="text-xs font-bold text-primary-dark">{m.appTitle}</span>
+              <span className="text-[11px] text-muted">{m.appBody}</span>
+            </div>
+          </div>
+          <button type="button" onClick={onOpenAppModal} className={button("primary", "sm", "shrink-0")}>
+            {t.nav.getApp}
           </button>
         </div>
       </div>
-    </div>
+    </>
+  );
+};
+
+export const DoctorDetailsModal: React.FC<DoctorDetailsModalProps> = ({ doctor, onClose, onOpenAppModal }) => {
+  const titleId = useId();
+  return (
+    <Modal open={doctor !== null} onClose={onClose} labelledBy={titleId} className="max-w-xl">
+      {doctor && <DoctorDetails key={doctor.id} doctor={doctor} titleId={titleId} onClose={onClose} onOpenAppModal={onOpenAppModal} />}
+    </Modal>
   );
 };

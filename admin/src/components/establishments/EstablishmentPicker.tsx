@@ -36,23 +36,23 @@ export const EstablishmentPicker = ({ establishments, value, onChange, onCreate,
           setTerm('');
           setTimeout(() => input.current?.focus());
         }}
-        className="w-full flex items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left hover:border-slate-400"
+        className="w-full flex items-center gap-3 rounded-lg border border-border-strong bg-surface px-3 py-2 text-left hover:border-faint"
       >
-        <Building2 className="w-4 h-4 text-teal-700 shrink-0" />
+        <Building2 className="w-4 h-4 text-primary shrink-0" />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-slate-900 truncate">{selected.name}</span>
-          <span className="block text-xs text-slate-500 truncate">
+          <span className="block text-sm font-medium text-ink truncate">{selected.name}</span>
+          <span className="block text-xs text-subtle truncate">
             {selected.type} · {[selected.subDistrict, selected.district].filter(Boolean).join(', ')}
           </span>
         </span>
-        <span className="text-xs font-semibold text-teal-700">Change</span>
+        <span className="text-xs font-semibold text-primary">Change</span>
       </button>
     );
   }
 
   return (
     <div className="relative">
-      <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+      <Search className="absolute left-3 top-3 w-4 h-4 text-faint" />
       <input
         ref={input}
         autoFocus={autoFocus}
@@ -68,7 +68,7 @@ export const EstablishmentPicker = ({ establishments, value, onChange, onCreate,
         aria-label="Search establishments"
       />
       {open && (
-        <div className="absolute z-30 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg py-1 max-h-80 overflow-y-auto">
+        <div className="absolute z-30 mt-1 w-full rounded-xl border border-border bg-surface shadow-lg py-1 max-h-80 overflow-y-auto">
           {matches.map(e => (
             <button
               key={e.id}
@@ -79,15 +79,15 @@ export const EstablishmentPicker = ({ establishments, value, onChange, onCreate,
                 setOpen(false);
                 setTerm('');
               }}
-              className="w-full px-3 py-2 text-left hover:bg-teal-50"
+              className="w-full px-3 py-2 text-left hover:bg-primary-tint"
             >
-              <span className="block text-sm font-medium text-slate-900">{e.name}</span>
-              <span className="block text-xs text-slate-500">
+              <span className="block text-sm font-medium text-ink">{e.name}</span>
+              <span className="block text-xs text-subtle">
                 {e.type} · {[e.subDistrict, e.district].filter(Boolean).join(', ')} {e.pinCode}
               </span>
             </button>
           ))}
-          {matches.length === 0 && <p className="px-3 py-2 text-sm text-slate-500">No establishment matches “{term}”.</p>}
+          {matches.length === 0 && <p className="px-3 py-2 text-sm text-subtle">No establishment matches “{term}”.</p>}
           {onCreate && (
             <button
               type="button"
@@ -96,7 +96,7 @@ export const EstablishmentPicker = ({ establishments, value, onChange, onCreate,
                 onCreate(term.trim());
                 setOpen(false);
               }}
-              className="w-full flex items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-teal-700 border-t border-slate-100 hover:bg-teal-50"
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-primary border-t border-soft hover:bg-primary-tint"
             >
               <Plus className="w-4 h-4" />
               {term.trim() ? `Add “${term.trim()}” as a new establishment` : 'Add a new establishment'}

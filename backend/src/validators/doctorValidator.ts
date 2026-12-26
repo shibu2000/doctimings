@@ -20,6 +20,8 @@ export const SPECIALTIES = [
   'Urology',
   'Nephrology',
   'Endocrinology',
+  'Endocrinology & Diabetology',
+  'Diabetology',
   'Oncology'
 ] as const;
 

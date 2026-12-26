@@ -1,213 +1,127 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { KeyRound, Mail, Lock, ShieldCheck, User, Phone } from 'lucide-react-native';
+import { KeyRound, Lock, Mail, Phone, ShieldCheck, User } from 'lucide-react-native';
+import { Screen } from '../../components/Screen';
+import { Card } from '../../components/Card';
+import { TextField } from '../../components/TextField';
+import { Button } from '../../components/Button';
+import { Notice } from '../../components/Notice';
+import { Colors, Spacing, Typography } from '../../constants/theme';
 import { useAuth } from '../../store/AuthContext';
-import { Header } from '../../components/Header';
-import { Colors, Spacing, Typography, Radius } from '../../constants/theme';
 
-const Field = ({
-  label,
-  icon,
-  ...props
-}: React.ComponentProps<typeof TextInput> & { label: string; icon: React.ReactNode }) => (
-  <View style={styles.fieldGroup}>
-    <Text style={styles.fieldLabel}>{label}</Text>
-    <View style={styles.inputContainer}>
-      <View style={styles.inputIcon}>{icon}</View>
-      <TextInput style={styles.input} placeholderTextColor={Colors.textMuted} {...props} />
-    </View>
-  </View>
-);
+type Field = 'code' | 'name' | 'phone' | 'email' | 'password' | 'confirm';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function AccountActivationScreen() {
   const router = useRouter();
   const { activate } = useAuth();
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [form, setForm] = useState<Record<Field, string>>({ code: '', name: '', phone: '', email: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  const handleActivate = async () => {
-    setError('');
-    if (code.replace(/[^A-Za-z0-9]/g, '').length < 10) return setError('Enter the full 10-character code.');
-    if (name.trim().length < 2) return setError('Enter your name.');
-    if (phone.replace(/\D/g, '').length < 10) return setError('Enter your mobile number.');
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter a valid email address.');
-    if (password.length < 8) return setError('Password must be at least 8 characters.');
-    if (password !== confirmPassword) return setError('The two passwords do not match.');
+  const set = (key: Field) => (value: string) => {
+    setForm(f => ({ ...f, [key]: value }));
+    if (errors[key]) setErrors(e => ({ ...e, [key]: undefined }));
+  };
 
-    setIsLoading(true);
-    const result = await activate({ code: code.trim(), name: name.trim(), phone: phone.trim(), email: email.trim(), password });
-    setIsLoading(false);
+  const validate = () => {
+    const next: Partial<Record<Field, string>> = {};
+    if (form.code.replace(/[^A-Za-z0-9]/g, '').length < 10) next.code = 'Enter the full 10-character code.';
+    if (form.name.trim().length < 2) next.name = 'Enter your name.';
+    if (form.phone.replace(/\D/g, '').length < 10) next.phone = 'Enter a 10-digit mobile number.';
+    if (!EMAIL.test(form.email.trim())) next.email = 'Enter a valid email address.';
+    if (form.password.length < 8) next.password = 'Use at least 8 characters.';
+    if (form.password !== form.confirm) next.confirm = 'The two passwords do not match.';
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const submit = async () => {
+    setFailure(null);
+    if (!validate()) return;
+    setLoading(true);
+    const result = await activate({
+      code: form.code.trim(),
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      password: form.password,
+    });
+    setLoading(false);
     if (result.success) router.replace('/(tabs)');
-    else setError(result.error || 'Could not activate. Check the code and try again.');
+    else setFailure(result.error || 'Could not activate. Check the code and try again.');
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
-        <Header title="Activate with a code" showBack backLabel="Login" />
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.card}>
-            <View style={styles.infoBanner}>
-              <ShieldCheck size={20} color={Colors.primary} />
-              <Text style={styles.infoBannerText}>
-                Enter the one-time code you received from DocTimings or your establishment owner. If you already have a DocTimings Partner login, use the same email and password to add this access to it.
-              </Text>
-            </View>
-
-            <Field label="Access code" icon={<KeyRound size={18} color={Colors.textSecondary} />} placeholder="e.g. K7Q2M-9XDHA" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} />
-            <Field label="Your name" icon={<User size={18} color={Colors.textSecondary} />} placeholder="Full name" value={name} onChangeText={setName} />
-            <Field label="Mobile number" icon={<Phone size={18} color={Colors.textSecondary} />} placeholder="+91" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-            <Field label="Email (used to sign in)" icon={<Mail size={18} color={Colors.textSecondary} />} placeholder="you@example.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-            <Field label="Password" icon={<Lock size={18} color={Colors.textSecondary} />} placeholder="At least 8 characters" value={password} onChangeText={setPassword} secureTextEntry />
-            <Field label="Confirm password" icon={<Lock size={18} color={Colors.textSecondary} />} placeholder="Type it again" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-            <TouchableOpacity style={[styles.submitButton, isLoading && styles.submitButtonDisabled]} onPress={handleActivate} disabled={isLoading}>
-              {isLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.submitButtonText}>Activate and sign in</Text>}
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <Screen title="Activate with a code" keyboard>
+      <Notice
+        icon={ShieldCheck}
+        message="Enter the one-time code from DocTimings or your clinic owner. Already have a Partner login? Use the same email and password to add this access to it."
+      />
+      <Card style={styles.card}>
+        <Text style={styles.section}>Your code</Text>
+        <TextField
+          label="Access code"
+          icon={KeyRound}
+          placeholder="e.g. K7Q2M-9XDHA"
+          value={form.code}
+          onChangeText={set('code')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          error={errors.code}
+        />
+      </Card>
+      <Card style={styles.card}>
+        <Text style={styles.section}>About you</Text>
+        <TextField label="Your name" icon={User} placeholder="Full name" value={form.name} onChangeText={set('name')} autoComplete="name" error={errors.name} />
+        <TextField label="Mobile number" icon={Phone} placeholder="10-digit mobile" value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" autoComplete="tel" error={errors.phone} />
+      </Card>
+      <Card style={styles.card}>
+        <Text style={styles.section}>Your login</Text>
+        <TextField
+          label="Email"
+          icon={Mail}
+          placeholder="you@example.com"
+          value={form.email}
+          onChangeText={set('email')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete="email"
+          hint="You sign in with this email."
+          error={errors.email}
+        />
+        <TextField
+          label="Password"
+          icon={Lock}
+          placeholder="At least 8 characters"
+          value={form.password}
+          onChangeText={set('password')}
+          secureTextEntry
+          autoComplete="new-password"
+          error={errors.password}
+        />
+        <TextField
+          label="Confirm password"
+          icon={Lock}
+          placeholder="Type it again"
+          value={form.confirm}
+          onChangeText={set('confirm')}
+          secureTextEntry
+          autoComplete="new-password"
+          error={errors.confirm}
+        />
+      </Card>
+      {failure ? <Notice tone="error" message={failure} /> : null}
+      <Button label="Activate and sign in" onPress={submit} loading={loading} fullWidth />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  errorText: {
-    color: Colors.error,
-    fontSize: 13,
-    marginBottom: Spacing.sm,
-  },
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  content: {
-    padding: Spacing.lg,
-  },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: Colors.primaryLight,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
-  },
-  infoBannerText: {
-    ...Typography.bodySm,
-    color: Colors.primaryDark,
-    flex: 1,
-    lineHeight: 18,
-  },
-  fieldGroup: {
-    marginBottom: Spacing.md,
-  },
-  fieldLabel: {
-    ...Typography.labelMd,
-    color: Colors.textPrimary,
-    marginBottom: 6,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-  },
-  inputIcon: {
-    marginRight: Spacing.sm,
-  },
-  input: {
-    flex: 1,
-    height: 48,
-    ...Typography.bodyMd,
-    color: Colors.textPrimary,
-  },
-  submitButton: {
-    backgroundColor: Colors.primary,
-    height: 48,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.md,
-  },
-  submitButtonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    ...Typography.labelLg,
-    color: Colors.textInverse,
-    fontWeight: '600',
-  },
-  successIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Colors.successLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: Spacing.md,
-  },
-  successTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: Spacing.sm,
-  },
-  successDesc: {
-    ...Typography.bodyMd,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: Spacing.xl,
-  },
-  loginBtn: {
-    backgroundColor: Colors.primary,
-    paddingVertical: Spacing.md,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-  },
-  loginBtnText: {
-    ...Typography.labelMd,
-    color: Colors.textInverse,
-    fontWeight: '700',
-  },
+  card: { gap: Spacing.md },
+  section: { ...Typography.labelSm, color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.8 },
 });

@@ -1,172 +1,207 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { CheckCircle2, Search, ShieldCheck } from 'lucide-react-native';
-import { Header } from '../../components/Header';
-import { Colors, Radius, Spacing } from '../../constants/theme';
+import { CheckCircle2, ChevronRight, FileCheck, Mail, MessageSquare, Phone, Search, ShieldCheck, User, UserSearch } from 'lucide-react-native';
+import { Screen } from '../../components/Screen';
+import { Card } from '../../components/Card';
+import { TextField } from '../../components/TextField';
+import { Button } from '../../components/Button';
+import { Notice } from '../../components/Notice';
+import { Avatar } from '../../components/Avatar';
+import { EmptyState } from '../../components/EmptyState';
+import { Colors, Spacing, TAP_TARGET, Typography } from '../../constants/theme';
 import { api } from '../../services/api';
 import { Doctor } from '../../types';
+
+type Field = 'name' | 'phone' | 'email' | 'registration' | 'message';
 
 export default function ClaimProfileScreen() {
   const router = useRouter();
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<Doctor[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState('');
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [doctor, setDoctor] = useState<Doctor | null>(null);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [registration, setRegistration] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [form, setForm] = useState<Record<Field, string>>({ name: '', phone: '', email: '', registration: '', message: '' });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
   useEffect(() => {
-    if (term.trim().length < 3) {
+    const query = term.trim();
+    if (query.length < 3) {
       setResults([]);
+      setSearchError(null);
+      setSearching(false);
       return;
     }
+    let alive = true;
+    setSearching(true);
     const timer = setTimeout(async () => {
-      setSearching(true);
-      const res = await api.searchDirectory(term.trim());
+      const res = await api.searchDirectory(query);
+      if (!alive) return;
       setSearching(false);
+      setSearched(query);
       setResults(res.success && res.data ? res.data : []);
+      setSearchError(res.success ? null : res.error?.message || 'Search is not available right now.');
     }, 350);
-    return () => clearTimeout(timer);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   }, [term]);
+
+  const set = (key: Field) => (value: string) => {
+    setForm(f => ({ ...f, [key]: value }));
+    if (errors[key]) setErrors(e => ({ ...e, [key]: undefined }));
+  };
 
   const pick = (d: Doctor) => {
     setDoctor(d);
-    setName(d.fullName);
-    setError('');
+    setForm(f => ({ ...f, name: d.fullName }));
+    setErrors({});
+    setFailure(null);
   };
 
   const submit = async () => {
     if (!doctor) return;
-    setError('');
-    if (name.trim().length < 2) return setError('Enter your name.');
-    if (phone.replace(/\D/g, '').length < 10) return setError('Enter your mobile number.');
-    if (registration.trim().length < 3) return setError('Enter your medical registration number.');
+    const next: Partial<Record<Field, string>> = {};
+    if (form.name.trim().length < 2) next.name = 'Enter your name.';
+    if (form.phone.replace(/\D/g, '').length < 10) next.phone = 'Enter a 10-digit mobile number.';
+    if (form.registration.trim().length < 3) next.registration = 'Enter your medical registration number.';
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    setFailure(null);
     setSending(true);
     const res = await api.submitClaim(doctor.id, {
-      claimantName: name.trim(),
-      phone: phone.trim(),
-      email: email.trim() || undefined,
-      registrationNumber: registration.trim(),
-      message: message.trim() || undefined,
+      claimantName: form.name.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim() || undefined,
+      registrationNumber: form.registration.trim(),
+      message: form.message.trim() || undefined,
     });
     setSending(false);
     if (res.success) setSent(true);
-    else setError(res.error?.message || 'Could not send the request. Try again.');
+    else setFailure(res.error?.message || 'Could not send the request. Please try again.');
   };
 
+  if (sent) {
+    return (
+      <Screen title="Claim your profile">
+        <Card style={styles.done}>
+          <View style={styles.doneIcon}>
+            <CheckCircle2 size={32} color={Colors.successText} />
+          </View>
+          <Text style={styles.doneTitle} accessibilityRole="header">
+            Request sent
+          </Text>
+          <Text style={styles.doneBody}>
+            DocTimings will call the phone number on record for {doctor?.fullName} to confirm it’s you. You’ll then get a one-time code. Use “I have an access code” on the sign-in screen to create your login.
+          </Text>
+          <Button label="Back to sign in" onPress={() => router.replace('/(auth)/login')} fullWidth />
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (!doctor) {
+    return (
+      <Screen title="Claim your profile" keyboard>
+        <Notice icon={ShieldCheck} message="Find your listing first. Only the real doctor can claim a profile, and we verify every request by phone." />
+        <Card style={styles.card}>
+          <TextField label="Your name as listed" icon={Search} value={term} onChangeText={setTerm} placeholder="e.g. Amit Das" autoFocus autoCorrect={false} returnKeyType="search" hint="Type at least 3 letters." />
+          {searching ? <ActivityIndicator color={Colors.primary} style={styles.spinner} /> : null}
+          {searchError ? <Notice tone="error" message={searchError} /> : null}
+          {results.map(d => (
+            <TouchableOpacity
+              key={d.id}
+              style={styles.result}
+              onPress={() => pick(d)}
+              accessibilityRole="button"
+              accessibilityLabel={`${d.fullName}, ${d.specialty}. Claim this profile`}
+            >
+              <Avatar name={d.fullName} size={40} />
+              <View style={styles.flex}>
+                <Text style={styles.resultName}>{d.fullName}</Text>
+                <Text style={styles.resultMeta} numberOfLines={1}>
+                  {[d.specialty, d.qualifications].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <ChevronRight size={18} color={Colors.textMuted} />
+            </TouchableOpacity>
+          ))}
+        </Card>
+        {!searching && !searchError && term.trim().length >= 3 && searched === term.trim() && results.length === 0 ? (
+          <EmptyState icon={UserSearch} title="No listing found" message="Check the spelling, or ask the clinic or chamber where you sit to add you first." />
+        ) : null}
+      </Screen>
+    );
+  }
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
-        <Header title="Claim your profile" showBack backLabel="Login" />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {sent ? (
-            <View style={styles.card}>
-              <CheckCircle2 size={40} color={Colors.success} />
-              <Text style={styles.title}>Request sent</Text>
-              <Text style={styles.body}>
-                DocTimings will call the phone number we have on record for {doctor?.fullName} to confirm it’s you. After that you’ll receive a one-time code. Use “Have an access code?” on the sign-in screen to create your login.
-              </Text>
-              <TouchableOpacity style={styles.primaryButton} onPress={() => router.replace('/(auth)/login')}>
-                <Text style={styles.primaryButtonText}>Back to sign in</Text>
-              </TouchableOpacity>
-            </View>
-          ) : !doctor ? (
-            <View style={styles.card}>
-              <View style={styles.banner}>
-                <ShieldCheck size={18} color={Colors.primary} />
-                <Text style={styles.bannerText}>Find your listing first. Only the real doctor can claim a profile. We verify every request by phone.</Text>
-              </View>
-              <Text style={styles.label}>Your name as listed</Text>
-              <View style={styles.inputRow}>
-                <Search size={18} color={Colors.textSecondary} />
-                <TextInput style={styles.input} value={term} onChangeText={setTerm} placeholder="e.g. Amit Das" placeholderTextColor={Colors.textMuted} autoFocus />
-              </View>
-              {searching && <ActivityIndicator style={styles.spacer} color={Colors.primary} />}
-              {results.map(d => (
-                <TouchableOpacity key={d.id} style={styles.result} onPress={() => pick(d)}>
-                  <Text style={styles.resultName}>{d.fullName}</Text>
-                  <Text style={styles.resultMeta}>{d.specialty}{d.qualifications ? ` · ${d.qualifications}` : ''}</Text>
-                </TouchableOpacity>
-              ))}
-              {!searching && term.trim().length >= 3 && results.length === 0 && (
-                <Text style={styles.body}>No listing found. Ask the pharmacy or chamber where you sit to add you first.</Text>
-              )}
-            </View>
-          ) : (
-            <View style={styles.card}>
-              <View style={styles.selected}>
-                <View style={styles.flex}>
-                  <Text style={styles.resultName}>{doctor.fullName}</Text>
-                  <Text style={styles.resultMeta}>{doctor.specialty}</Text>
-                </View>
-                <TouchableOpacity onPress={() => setDoctor(null)}>
-                  <Text style={styles.link}>Change</Text>
-                </TouchableOpacity>
-              </View>
-              {[
-                { label: 'Your name', value: name, set: setName, props: {} },
-                { label: 'Mobile number', value: phone, set: setPhone, props: { keyboardType: 'phone-pad' as const, placeholder: '+91' } },
-                { label: 'Email (optional)', value: email, set: setEmail, props: { keyboardType: 'email-address' as const, autoCapitalize: 'none' as const } },
-                { label: 'Medical registration number', value: registration, set: setRegistration, props: { autoCapitalize: 'characters' as const, placeholder: 'e.g. WBMC-57842' } },
-              ].map(f => (
-                <View key={f.label}>
-                  <Text style={styles.label}>{f.label}</Text>
-                  <TextInput style={[styles.inputRow, styles.input]} value={f.value} onChangeText={f.set} placeholderTextColor={Colors.textMuted} {...f.props} />
-                </View>
-              ))}
-              <Text style={styles.label}>Anything we should know (optional)</Text>
-              <TextInput style={[styles.inputRow, styles.input, styles.multiline]} value={message} onChangeText={setMessage} multiline maxLength={1000} />
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <TouchableOpacity style={[styles.primaryButton, sending && styles.disabled]} onPress={submit} disabled={sending}>
-                {sending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Send request</Text>}
-              </TouchableOpacity>
-            </View>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <Screen title="Claim your profile" keyboard>
+      <Card style={styles.selected}>
+        <Avatar name={doctor.fullName} size={44} />
+        <View style={styles.flex}>
+          <Text style={styles.resultName}>{doctor.fullName}</Text>
+          <Text style={styles.resultMeta}>{doctor.specialty}</Text>
+        </View>
+        <Button label="Change" variant="ghost" size="sm" onPress={() => setDoctor(null)} accessibilityLabel="Choose a different profile" />
+      </Card>
+      <Card style={styles.card}>
+        <TextField label="Your name" icon={User} value={form.name} onChangeText={set('name')} autoComplete="name" error={errors.name} />
+        <TextField
+          label="Mobile number"
+          icon={Phone}
+          value={form.phone}
+          onChangeText={set('phone')}
+          keyboardType="phone-pad"
+          placeholder="10-digit mobile"
+          autoComplete="tel"
+          error={errors.phone}
+        />
+        <TextField
+          label="Email (optional)"
+          icon={Mail}
+          value={form.email}
+          onChangeText={set('email')}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+        />
+        <TextField
+          label="Medical registration number"
+          icon={FileCheck}
+          value={form.registration}
+          onChangeText={set('registration')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          placeholder="e.g. WBMC-57842"
+          error={errors.registration}
+        />
+        <TextField label="Anything we should know (optional)" icon={MessageSquare} value={form.message} onChangeText={set('message')} multiline maxLength={1000} />
+      </Card>
+      {failure ? <Notice tone="error" message={failure} /> : null}
+      <Button label="Send request" onPress={submit} loading={sending} fullWidth />
+      <Text style={styles.note}>Your phone number and email are only used to verify you. They are never shown to patients.</Text>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.background },
   flex: { flex: 1 },
-  content: { padding: Spacing.lg },
-  card: { backgroundColor: Colors.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.border, padding: Spacing.lg, gap: Spacing.sm },
-  banner: { flexDirection: 'row', gap: Spacing.sm, backgroundColor: Colors.primaryLight, borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.sm },
-  bannerText: { flex: 1, fontSize: 13, color: Colors.textPrimary, lineHeight: 19 },
-  label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary, marginTop: Spacing.sm, marginBottom: Spacing.xs },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.lg, paddingHorizontal: Spacing.md, minHeight: 48, backgroundColor: Colors.surface },
-  input: { flex: 1, fontSize: 15, color: Colors.textPrimary },
-  multiline: { minHeight: 90, paddingTop: Spacing.md, textAlignVertical: 'top' },
-  spacer: { marginTop: Spacing.md },
-  result: { paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  resultName: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
-  resultMeta: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
-  selected: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.primaryLight, borderRadius: Radius.lg, padding: Spacing.md },
-  link: { color: Colors.primary, fontWeight: '700', fontSize: 14 },
-  title: { fontSize: 20, fontWeight: '700', color: Colors.textPrimary },
-  body: { fontSize: 14, color: Colors.textSecondary, lineHeight: 21 },
-  error: { color: Colors.error, fontSize: 13, marginTop: Spacing.sm },
-  primaryButton: { backgroundColor: Colors.primary, borderRadius: Radius.lg, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.md },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  disabled: { opacity: 0.6 },
+  card: { gap: Spacing.md },
+  spinner: { paddingVertical: Spacing.sm },
+  result: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: TAP_TARGET + 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border, paddingTop: Spacing.sm },
+  resultName: { ...Typography.labelLg, color: Colors.textPrimary },
+  resultMeta: { ...Typography.bodySm, marginTop: 2 },
+  selected: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: Colors.primaryMuted, borderColor: Colors.primaryLight },
+  done: { alignItems: 'center', gap: Spacing.md, padding: Spacing.xl },
+  doneIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.successLight, alignItems: 'center', justifyContent: 'center' },
+  doneTitle: { ...Typography.h2 },
+  doneBody: { ...Typography.bodyMd, color: Colors.textSecondary, textAlign: 'center' },
+  note: { ...Typography.bodySm, color: Colors.textMuted, textAlign: 'center' },
 });

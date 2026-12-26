@@ -13,7 +13,7 @@ import { TextInput } from '../components/ui/Field';
 import { Card, EmptyState, LoadError, Loading } from '../components/ui/Layout';
 
 const Check = ({ ok, label }: { ok: boolean; label: string }) => (
-  <span className={`inline-flex items-center gap-1 text-xs font-medium ${ok ? 'text-emerald-700' : 'text-rose-700'}`}>
+  <span className={`inline-flex items-center gap-1 text-xs font-medium ${ok ? 'text-success-ink' : 'text-danger'}`}>
     {ok ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
     {label}
   </span>
@@ -36,39 +36,39 @@ const ClaimRow = ({ claim, onCode }: { claim: DoctorClaim; onCode: (invite: Crea
     <li className="px-5 py-4 space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="text-sm font-semibold text-ink">
             {claim.claimantName} wants to manage{' '}
             {doctor ? (
-              <Link to={`/doctors/${doctor.id}`} className="text-teal-700 hover:underline">
+              <Link to={`/doctors/${doctor.id}`} className="text-primary hover:underline">
                 {doctor.fullName}
               </Link>
             ) : (
               'a deleted profile'
             )}
           </p>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-subtle">
             {relativeTime(claim.createdAt)} · {claim.phone}
             {claim.email && ` · ${claim.email}`}
           </p>
         </div>
         {claim.status !== 'pending' && <Badge tone={claim.status === 'rejected' ? 'red' : 'green'}>{claim.status}</Badge>}
       </div>
-      {claim.message && <p className="text-sm text-slate-700">“{claim.message}”</p>}
+      {claim.message && <p className="text-sm text-muted">“{claim.message}”</p>}
       {doctor && claim.checks && (
-        <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm space-y-1">
+        <div className="rounded-lg bg-canvas px-3 py-2 text-sm space-y-1">
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <Check ok={claim.checks.registrationMatches} label={`Registration ${claim.registrationNumber} ${claim.checks.registrationMatches ? 'matches' : `≠ ${doctor.registrationNumber || 'not on record'}`}`} />
             <Check ok={claim.checks.phoneMatches} label={claim.checks.phoneMatches ? 'Phone matches the record' : 'Phone is different from the record'} />
           </div>
           {claim.status === 'pending' && (
-            <p className="flex items-center gap-1.5 text-slate-600">
+            <p className="flex items-center gap-1.5 text-muted">
               <Phone className="w-3.5 h-3.5" />
               Before approving, call the number on record ({doctor.primaryPhone || 'none on record'}), not the number in the request.
             </p>
           )}
         </div>
       )}
-      {claim.reviewNote && <p className="text-xs text-slate-500">Note: {claim.reviewNote}</p>}
+      {claim.reviewNote && <p className="text-xs text-subtle">Note: {claim.reviewNote}</p>}
       {claim.status === 'pending' && (
         <div className="flex flex-wrap gap-2 pt-1">
           {rejecting ? (
@@ -109,7 +109,7 @@ export const ClaimsList = ({ status }: { status: 'pending' | 'all' }) => {
       {query.data.length === 0 ? (
         <EmptyState icon={<ShieldQuestion className="w-10 h-10" />} title={status === 'pending' ? 'No profile claims waiting' : 'No profile claims yet'} />
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-soft">
           {query.data.map(c => (
             <ClaimRow key={c.id} claim={c} onCode={setCode} />
           ))}

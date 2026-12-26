@@ -9,6 +9,7 @@ export const users = pgTable('users', {
   role: varchar('role', { length: 50 }).notNull().default('Patient'),
   status: varchar('status', { length: 30 }).notNull().default('Active'),
   lastActive: varchar('last_active', { length: 50 }),
+  tokensValidAfter: timestamp('tokens_valid_after', { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 });
@@ -47,6 +48,8 @@ export const establishments = pgTable('establishments', {
   longitude: doublePrecision('longitude').notNull(),
   verificationStatus: varchar('verification_status', { length: 50 }).notNull().default('Verified'),
   accountStatus: varchar('account_status', { length: 50 }).notNull().default('Platform Managed'),
+  plan: varchar('plan', { length: 30 }).notNull().default('Free'),
+  planExpiresAt: varchar('plan_expires_at', { length: 20 }),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
@@ -95,6 +98,39 @@ export const scheduleOverrides = pgTable('schedule_overrides', {
   reportedBy: varchar('reported_by', { length: 150 }).notNull().default('Operations Desk'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 });
+
+export const liveUpdates = pgTable(
+  'live_updates',
+  {
+    id: varchar('id', { length: 50 }).primaryKey(),
+    doctorId: varchar('doctor_id', { length: 50 }).notNull().references(() => doctors.id, { onDelete: 'cascade' }),
+    establishmentId: varchar('establishment_id', { length: 50 }).notNull().references(() => establishments.id, { onDelete: 'cascade' }),
+    date: varchar('date', { length: 20 }).notNull(),
+    status: varchar('status', { length: 30 }).notNull(),
+    expectedAt: varchar('expected_at', { length: 20 }),
+    currentToken: integer('current_token'),
+    tokensFull: boolean('tokens_full').notNull().default(false),
+    note: varchar('note', { length: 140 }).notNull().default(''),
+    updatedBy: varchar('updated_by', { length: 150 }).notNull().default(''),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  t => [uniqueIndex('live_updates_sitting_date').on(t.doctorId, t.establishmentId, t.date), index('live_updates_date').on(t.date)]
+);
+
+export const listingStats = pgTable(
+  'listing_stats',
+  {
+    id: varchar('id', { length: 50 }).primaryKey(),
+    establishmentId: varchar('establishment_id', { length: 50 }).notNull().references(() => establishments.id, { onDelete: 'cascade' }),
+    doctorId: varchar('doctor_id', { length: 50 }).notNull().default(''),
+    date: varchar('date', { length: 20 }).notNull(),
+    views: integer('views').notNull().default(0),
+    calls: integer('calls').notNull().default(0),
+    directions: integer('directions').notNull().default(0),
+    shares: integer('shares').notNull().default(0)
+  },
+  t => [uniqueIndex('listing_stats_target_date').on(t.establishmentId, t.doctorId, t.date), index('listing_stats_date').on(t.date)]
+);
 
 export const reports = pgTable('reports', {
   id: varchar('id', { length: 50 }).primaryKey(),

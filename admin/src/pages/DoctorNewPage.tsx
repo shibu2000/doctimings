@@ -51,7 +51,7 @@ const NewDoctorView = ({ directory }: { directory: Directory }) => {
     () =>
       api.createDoctor({
         ...draftToInput(draft),
-        sittings: places.filter(p => p.establishmentId).map(p => ({ establishmentId: p.establishmentId, sessions: rowsToSessions(p.rows) }))
+        sittings: places.filter(p => p.establishmentId).map(p => ({ establishmentId: p.establishmentId, sessions: rowsToSessions(p.rows, directory.rooms(p.establishmentId)) }))
       }),
     {
       onDone: doctor => {
@@ -91,21 +91,21 @@ const NewDoctorView = ({ directory }: { directory: Directory }) => {
           <div className="px-5 pb-5 space-y-4">
             <DoctorFields value={draft} onChange={setDraft} errors={submitted ? doctorErrors : {}} autoFocus />
             {duplicates.length > 0 && (
-              <div className="flex gap-2.5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
-                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
+              <div className="flex gap-2.5 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-warning" />
                 <div>
                   <p className="font-medium">This doctor may already be listed:</p>
                   <ul className="mt-0.5">
                     {duplicates.map(d => (
                       <li key={d.id}>
-                        <Link to={`/doctors/${d.id}`} className="underline hover:text-amber-950">
+                        <Link to={`/doctors/${d.id}`} className="underline hover:text-warning-ink">
                           {d.fullName}
                         </Link>{' '}
                         · {d.specialty} · {directory.sittingsOf(d).map(s => s.establishment.name).join(', ') || 'no place'}
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-1 text-amber-800">If it’s the same person, open their page and add the new place there instead.</p>
+                  <p className="mt-1 text-warning-ink">If it’s the same person, open their page and add the new place there instead.</p>
                 </div>
               </div>
             )}
@@ -136,7 +136,7 @@ const NewDoctorView = ({ directory }: { directory: Directory }) => {
                     onChange={id => setPlace(place.key, { establishmentId: id, rows: place.rows.map(r => ({ ...r, roomId: firstRoom(id) })) })}
                     onCreate={name => setCreatingFor({ key: place.key, name })}
                   />
-                  {submitted && placeErrors[index] && <p className="text-xs font-medium text-rose-600">{placeErrors[index]}</p>}
+                  {submitted && placeErrors[index] && <p className="text-xs font-medium text-danger">{placeErrors[index]}</p>}
                 </div>
                 <WeekTimingEditor
                   rows={place.rows}
@@ -152,14 +152,14 @@ const NewDoctorView = ({ directory }: { directory: Directory }) => {
         <button
           type="button"
           onClick={() => setPlaces(list => [...list, newPlace()])}
-          className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-semibold text-slate-600 hover:border-teal-600 hover:text-teal-700"
+          className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border-strong py-3 text-sm font-semibold text-muted hover:border-primary hover:text-primary"
         >
           <Plus className="w-4 h-4" />
           The doctor also sits at another place
         </button>
 
-        <div className="sticky bottom-0 -mx-4 sm:mx-0 bg-slate-50/95 backdrop-blur border-t border-slate-200 sm:border-0 sm:bg-transparent px-4 sm:px-0 py-3 flex flex-wrap gap-2 justify-end">
-          {submitted && invalid && <p className="w-full sm:w-auto sm:mr-auto text-sm text-rose-700 self-center">Please fix the highlighted fields.</p>}
+        <div className="sticky bottom-0 -mx-4 sm:mx-0 bg-canvas/95 backdrop-blur border-t border-border sm:border-0 sm:bg-transparent px-4 sm:px-0 py-3 flex flex-wrap gap-2 justify-end">
+          {submitted && invalid && <p className="w-full sm:w-auto sm:mr-auto text-sm text-danger self-center">Please fix the highlighted fields.</p>}
           <Button variant="outline" size="lg" onClick={() => submit(true)} loading={save.isPending && addAnother}>
             Save and add another
           </Button>

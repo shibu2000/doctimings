@@ -4,10 +4,12 @@ import { BadgeCheck, CalendarOff, CheckCheck, MoreHorizontal, Pencil, Phone, Plu
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAction, type Directory } from '../lib/directory';
+import { doctorUrl } from '../lib/publicUrls';
 import { daysSince, relativeTime } from '../lib/time';
 import type { Doctor } from '../lib/types';
 import { WithDirectory } from '../components/layout/WithDirectory';
 import { DoctorAccessCard } from '../components/access/DoctorAccessCard';
+import { PublicPageCard } from '../components/layout/PublicPageCard';
 import { DoctorFields, draftFromDoctor, draftToInput, validateDoctor } from '../components/doctors/DoctorFields';
 import { EstablishmentPicker } from '../components/establishments/EstablishmentPicker';
 import { NewEstablishmentDialog } from '../components/establishments/NewEstablishmentDialog';
@@ -52,7 +54,7 @@ const EditDoctorDialog = ({ doctor, directory, onClose }: { doctor: Doctor; dire
       }
     >
       <DoctorFields value={draft} onChange={setDraft} errors={submitted ? errors : {}} />
-      {duplicateName && <p className="mt-3 text-sm text-amber-700">Another doctor already has this exact name.</p>}
+      {duplicateName && <p className="mt-3 text-sm text-warning">Another doctor already has this exact name.</p>}
     </Dialog>
   );
 };
@@ -63,28 +65,26 @@ const AddPlace = ({ doctor, directory, onDone }: { doctor: Doctor; directory: Di
   const [submitted, setSubmitted] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
   const errors = validateRows(rows);
-  const save = useAction(() => api.saveSitting(doctor.id, establishmentId, rowsToSessions(rows)), {
+  const rooms = directory.rooms(establishmentId);
+  const save = useAction(() => api.saveSitting(doctor.id, establishmentId, rowsToSessions(rows, rooms)), {
     success: 'Place and timing added',
     onDone
   });
   const anchor = directory.sittingsOf(doctor)[0]?.establishment;
 
   return (
-    <div className="px-5 py-4 space-y-4 bg-teal-50/40">
-      <p className="text-sm font-semibold text-slate-900">Add a place</p>
+    <div className="px-5 py-4 space-y-4 bg-primary-tint/40">
+      <p className="text-sm font-semibold text-ink">Add a place</p>
       <EstablishmentPicker
         establishments={directory.establishments}
         value={establishmentId}
         exclude={doctor.affiliatedEstablishmentIds}
-        onChange={id => {
-          setEstablishmentId(id);
-          setRows(r => r.map(x => ({ ...x, roomId: directory.rooms(id)[0]?.id ?? '' })));
-        }}
+        onChange={setEstablishmentId}
         onCreate={name => setCreating(name)}
         autoFocus
       />
       {establishmentId && (
-        <WeekTimingEditor rows={rows} onChange={setRows} rooms={directory.rooms(establishmentId)} errors={submitted ? errors : {}} />
+        <WeekTimingEditor rows={rows} onChange={setRows} rooms={rooms} errors={submitted ? errors : {}} />
       )}
       <div className="flex gap-2">
         <Button
@@ -160,7 +160,7 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>{[doctor.specialty, doctor.qualifications].filter(Boolean).join(' · ')}</span>
             {doctor.primaryPhone && (
-              <a href={`tel:${doctor.primaryPhone}`} className="inline-flex items-center gap-1 hover:text-teal-700">
+              <a href={`tel:${doctor.primaryPhone}`} className="inline-flex items-center gap-1 hover:text-primary">
                 <Phone className="w-3.5 h-3.5" />
                 {doctor.primaryPhone}
               </a>
@@ -182,17 +182,17 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
               {menu && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
-                  <div className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
+                  <div className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-border bg-surface shadow-lg py-1">
                     {doctor.verificationStatus !== 'Verified' && (
-                      <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" onClick={() => { setMenu(false); verify.mutate(undefined); }}>
+                      <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted hover:bg-canvas" onClick={() => { setMenu(false); verify.mutate(undefined); }}>
                         <BadgeCheck className="w-4 h-4" /> Mark as verified
                       </button>
                     )}
-                    <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" onClick={() => { setMenu(false); toggleActive.mutate(undefined); }}>
+                    <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted hover:bg-canvas" onClick={() => { setMenu(false); toggleActive.mutate(undefined); }}>
                       <Power className="w-4 h-4" /> {doctor.isActive ? 'Hide from patients' : 'Show to patients'}
                     </button>
                     {isAdmin && (
-                      <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-rose-700 hover:bg-rose-50" onClick={() => { setMenu(false); setConfirmDelete(true); }}>
+                      <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-danger hover:bg-danger-soft" onClick={() => { setMenu(false); setConfirmDelete(true); }}>
                         <Trash2 className="w-4 h-4" /> Delete doctor
                       </button>
                     )}
@@ -218,14 +218,14 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
                 )
               }
             />
-            <div className="divide-y divide-slate-100 border-t border-slate-100">
+            <div className="divide-y divide-soft border-t border-soft">
               {sittings.map(s => (
                 <SittingPanel
                   key={s.establishment.id}
                   sitting={s}
                   directory={directory}
                   heading={
-                    <Link to={`/establishments/${s.establishment.id}`} className="hover:text-teal-700">
+                    <Link to={`/establishments/${s.establishment.id}`} className="hover:text-primary">
                       {s.establishment.name}
                     </Link>
                   }
@@ -250,7 +250,7 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
               {changes.length ? (
                 <ChangeList overrides={changes} directory={directory} show={sittings.length > 1 ? 'establishment' : 'none'} />
               ) : (
-                <p className="text-sm text-slate-500 pb-2">Nothing planned. Regular timing applies.</p>
+                <p className="text-sm text-subtle pb-2">Nothing planned. Regular timing applies.</p>
               )}
             </div>
           </Card>
@@ -260,13 +260,13 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
         <Card>
           <div className="px-5 py-4 space-y-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Last checked</p>
-              <p className={stale ? 'text-sm font-medium text-amber-700' : 'text-sm text-slate-800'}>{relativeTime(doctor.updatedAt)}</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-subtle">Last checked</p>
+              <p className={stale ? 'text-sm font-medium text-warning' : 'text-sm text-ink'}>{relativeTime(doctor.updatedAt)}</p>
               <Button variant="secondary" size="sm" className="mt-2" icon={<CheckCheck className="w-3.5 h-3.5" />} loading={markChecked.isPending} onClick={() => markChecked.mutate(undefined)}>
                 Details are still correct
               </Button>
             </div>
-            <dl className="space-y-2 text-sm border-t border-slate-100 pt-3">
+            <dl className="space-y-2 text-sm border-t border-soft pt-3">
               {[
                 ['Registration', [doctor.registrationNumber, doctor.registrationNumber && doctor.council].filter(Boolean).join(' · ')],
                 ['Experience', doctor.experienceYears ? `${doctor.experienceYears} years` : ''],
@@ -274,14 +274,15 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
                 ['Email', doctor.email ?? '']
               ].map(([label, value]) => (
                 <div key={label}>
-                  <dt className="text-xs text-slate-500">{label}</dt>
-                  <dd className="text-slate-800 break-words">{value || <span className="text-slate-400">Not added</span>}</dd>
+                  <dt className="text-xs text-subtle">{label}</dt>
+                  <dd className="text-ink break-words">{value || <span className="text-faint">Not added</span>}</dd>
                 </div>
               ))}
             </dl>
           </div>
         </Card>
-        <DoctorAccessCard doctor={doctor} />
+        <PublicPageCard record={doctor} kind="doctor" url={doctorUrl(doctor)} />
+        {isAdmin && <DoctorAccessCard doctor={doctor} />}
         </div>
       </div>
 
@@ -304,5 +305,5 @@ const DoctorView = ({ directory, id }: { directory: Directory; id: string }) => 
 
 export const DoctorPage = () => {
   const { id = '' } = useParams();
-  return <WithDirectory>{directory => <DoctorView directory={directory} id={id} />}</WithDirectory>;
+  return <WithDirectory>{directory => <DoctorView key={id} directory={directory} id={id} />}</WithDirectory>;
 };

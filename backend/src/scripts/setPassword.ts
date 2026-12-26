@@ -24,7 +24,7 @@ const run = async () => {
   const passwordHash = await bcrypt.hash(password, 10);
   const updated = await db
     .update(schema.users)
-    .set({ passwordHash, status: 'Active', updatedAt: new Date() })
+    .set({ passwordHash, status: 'Active', tokensValidAfter: new Date(), updatedAt: new Date() })
     .where(sql`lower(${schema.users.email}) = ${email.toLowerCase()}`)
     .returning({ id: schema.users.id, role: schema.users.role });
   if (!updated.length) {

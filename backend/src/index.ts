@@ -13,6 +13,10 @@ import { auditRoutes } from './routes/auditRoutes.js';
 import { healthRoutes } from './routes/healthRoutes.js';
 import { adminRoutes } from './routes/adminRoutes.js';
 import { locationRoutes } from './routes/locationRoutes.js';
+import { liveRoutes } from './routes/liveRoutes.js';
+import { metaRoutes } from './routes/metaRoutes.js';
+import { eventRoutes } from './routes/eventRoutes.js';
+import { directoryRoutes } from './routes/directoryRoutes.js';
 import { useNeon } from './db/index.js';
 
 const WORKER_ENV_KEYS = ['JWT_SECRET', 'JWT_EXPIRES_IN', 'CORS_ORIGINS'] as const;
@@ -59,7 +63,11 @@ app.get('/', c =>
       audit: '/api/v1/audit',
       health: '/api/v1/health',
       admin: '/api/v1/admin',
-      locations: '/api/v1/locations/towns'
+      locations: '/api/v1/locations/towns',
+      live: '/api/v1/live',
+      meta: '/api/v1/meta',
+      events: '/api/v1/events',
+      directory: '/api/v1/directory'
     }
   })
 );
@@ -76,6 +84,10 @@ api.route('/audit', auditRoutes);
 api.route('/health', healthRoutes);
 api.route('/admin', adminRoutes);
 api.route('/locations', locationRoutes);
+api.route('/live', liveRoutes);
+api.route('/meta', metaRoutes);
+api.route('/events', eventRoutes);
+api.route('/directory', directoryRoutes);
 
 app.route('/api/v1', api);
 

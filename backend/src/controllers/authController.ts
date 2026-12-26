@@ -146,12 +146,19 @@ export const authController = {
       return fail(c, 400, 'VALIDATION_ERROR', 'You cannot suspend or change the role of your own account');
     }
 
+    const now = new Date();
+    const revokesSessions =
+      Boolean(password) ||
+      (updates.role !== undefined && updates.role !== existing.role) ||
+      (updates.status !== undefined && updates.status !== existing.status);
+
     const [user] = await db
       .update(schema.users)
       .set({
         ...updates,
         ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
-        updatedAt: new Date()
+        ...(revokesSessions ? { tokensValidAfter: now } : {}),
+        updatedAt: now
       })
       .where(eq(schema.users.id, id))
       .returning();

@@ -1,253 +1,130 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Linking,
-  Alert,
-} from 'react-native';
-import {
-  Phone,
-  MessageSquare,
-  Mail,
-  HelpCircle,
-  ChevronDown,
-  ChevronUp,
-  FileQuestion,
-  ExternalLink,
-} from 'lucide-react-native';
-import { Header } from '../components/Header';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Spacing, Typography, Radius } from '../constants/theme';
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ChevronDown, ChevronUp, ExternalLink, Mail, MessageCircle, Phone } from 'lucide-react-native';
+import { Screen } from '../components/Screen';
+import { SectionLabel } from '../components/Card';
+import { MenuGroup, MenuRow } from '../components/MenuRow';
+import { Notice } from '../components/Notice';
+import { Colors, Radius, Spacing, TAP_TARGET, Typography } from '../constants/theme';
+import { SUPPORT, hasSupportContact } from '../constants/support';
 
-interface FAQItem {
-  question: string;
-  answer: string;
-}
-
-const FAQS: FAQItem[] = [
+const FAQS = [
   {
-    question: 'How do I broadcast that a doctor is running late?',
+    question: 'How do I tell patients a doctor is not coming today?',
     answer:
-      'From the Home dashboard or Doctor Profile, tap "Doctor Delayed". Choose the delay window (+15m, +30m, +45m, +1h) and select the reason. DocTimings immediately shifts the patient estimated arrival window on the patient app.',
+      'On Home, tap "Not available" next to the doctor’s session. You can also open the doctor and tap "Not available today". Patients see the session as cancelled for that day only. Tap "Undo" if plans change.',
   },
   {
-    question: "What happens when I cancel today's chamber?",
+    question: 'How do I tell patients the doctor has arrived or is running late?',
     answer:
-      'A temporary single-date override is automatically created. Patients searching in your subdivision will see "Not available today", preventing unnecessary travel. Regular weekly timings resume on the next scheduled day.',
+      'On Home, under "Live now", tap "Arrived", "Running late" or "Left" for the doctor. For running late, pick +15, +30, +45 or +60 min, or choose a time. Patients see it straight away. Live now is part of the DocTimings Partner plan.',
   },
   {
-    question: 'How do I add a new room or consulting cabin?',
+    question: 'How do I show which token is being served?',
     answer:
-      'Navigate to Establishment > Practice Locations > Add Room. Enter the cabin designation (e.g. Chamber 2 Ground Floor). You can then assign visiting doctors directly to that room.',
+      'After tapping "Arrived", use the big "Next token" button each time a patient goes in. Tap the number to set it directly, and turn on "Tokens full" when no more patients can be seen today.',
   },
   {
-    question: 'Can counter staff view confidential patient health records?',
+    question: 'The doctor will start late on a future date. What should I do?',
     answer:
-      'No. The DocTimings Partner Portal is strictly scoped to chamber logistics, queue tokens, room occupancy, and doctor rosters. Counter staff cannot access clinical records or patient medical histories.',
+      'Open the doctor, go to Changes & leave and tap "Add a change". Pick the date, choose "Later start" and select how much later. Patients see the shifted timing for that day. For delays today, use "Running late" in Live now instead.',
+  },
+  {
+    question: 'How do I add an extra session or different hours for one day?',
+    answer:
+      'In Changes & leave, choose "Extra session" to add a session on top of the regular ones, or "Different hours" to replace the regular session for that date. Regular weekly timing comes back automatically the next week.',
+  },
+  {
+    question: 'How do I change a doctor’s weekly timing?',
+    answer:
+      'Open the doctor and tap "Weekly timing". Add, edit or remove sessions by day, start time, end time and room. Use this only for permanent changes; use Changes & leave for one-off dates.',
+  },
+  {
+    question: 'I added a doctor. Why don’t patients see them yet?',
+    answer:
+      'New doctors are reviewed by DocTimings before they appear in patient search. Adding the medical registration number helps us verify faster.',
+  },
+  {
+    question: 'Why can’t I change a doctor’s profile?',
+    answer:
+      'Doctors who have claimed their DocTimings profile manage it themselves. You can still update their weekly timing and changes at your establishment.',
+  },
+  {
+    question: 'How do I give access to counter staff?',
+    answer:
+      'Owners can open Establishment → Counter team and tap "Add counter staff". Share the one-time code with the person; they enter it in the app to set up their own sign-in.',
+  },
+  {
+    question: 'What is "Check your details"?',
+    answer:
+      'It lists your establishment and doctors with their weekly timing. Tap "Details are correct" after checking each one so patients know the information is current. Items not checked for 45 days are highlighted.',
+  },
+  {
+    question: 'What do the numbers in Insights mean?',
+    answer:
+      'Views count how often patients opened one of your doctors on DocTimings. Calls, Directions and Shares count taps on those buttons. Patients stay anonymous. Every listing gets the last 7 days in total; trends, a daily chart, per-doctor numbers and 30 or 90 day history come with the Partner plan.',
+  },
+  {
+    question: 'Does the Partner plan move my clinic up in search?',
+    answer: 'No. Patients always see results by distance and relevance. The plan, live status and insights never change where your listing appears.',
+  },
+  {
+    question: 'Does this app hold patient medical records?',
+    answer: 'No. The partner app only manages doctors, rooms and timings. It does not store any patient health information.',
   },
 ];
 
 export default function HelpSupportScreen() {
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
 
-  const toggleFaq = (index: number) => {
-    setOpenFaqIndex(openFaqIndex === index ? null : index);
-  };
-
-  const handleCallSupport = () => {
-    Linking.openURL('tel:18003456789').catch(() => {
-      Alert.alert('Phone Helpline', 'Dial 1800-345-6789 from your mobile device.');
-    });
-  };
-
-  const handleEmailSupport = () => {
-    Linking.openURL('mailto:partner-desk@doctimings.com').catch(() => {
-      Alert.alert('Support Email', 'Please email partner-desk@doctimings.com');
-    });
-  };
+  const channels = [
+    SUPPORT.phone && { icon: Phone, title: 'Call us', value: SUPPORT.phone, href: `tel:${SUPPORT.phone.replace(/\s+/g, '')}` },
+    SUPPORT.whatsapp && { icon: MessageCircle, title: 'WhatsApp', value: SUPPORT.whatsapp, href: `https://wa.me/${SUPPORT.whatsapp.replace(/[^0-9]/g, '')}` },
+    SUPPORT.email && { icon: Mail, title: 'Email', value: SUPPORT.email, href: `mailto:${SUPPORT.email}` },
+  ].filter(Boolean) as { icon: typeof Phone; title: string; value: string; href: string }[];
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <Header
-        title="Help & Support"
-        subtitle="Partner desk guidance & helpline"
-        showBack
-        backLabel="More"
-      />
+    <Screen title="Help & support">
+      {hasSupportContact ? (
+        <>
+          <SectionLabel>Contact DocTimings</SectionLabel>
+          {SUPPORT.hours ? <Text style={styles.hours}>{SUPPORT.hours}</Text> : null}
+          <MenuGroup>
+            {channels.map(c => (
+              <MenuRow key={c.title} icon={c.icon} title={c.title} description={c.value} external={ExternalLink} onPress={() => Linking.openURL(c.href).catch(() => undefined)} />
+            ))}
+          </MenuGroup>
+        </>
+      ) : (
+        <Notice message="Ask your DocTimings contact for help with anything not answered below." />
+      )}
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {/* Support Channels Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Dedicated Partner Desk</Text>
-          <Text style={styles.cardDesc}>
-            Need assistance with doctor roster synchronization or token policies? Our regional team is available 8:00 AM – 9:00 PM IST.
-          </Text>
-
-          <View style={styles.channelsList}>
-            <TouchableOpacity style={styles.channelRow} onPress={handleCallSupport}>
-              <View style={styles.channelIconBox}>
-                <Phone size={18} color={Colors.primary} />
-              </View>
-              <View style={styles.channelInfo}>
-                <Text style={styles.channelName}>Toll-Free Helpline</Text>
-                <Text style={styles.channelSub}>1800-345-6789 (Mon – Sat)</Text>
-              </View>
-              <ExternalLink size={16} color={Colors.primary} />
+      <SectionLabel>Common questions</SectionLabel>
+      {FAQS.map((faq, index) => {
+        const open = openIndex === index;
+        return (
+          <View key={faq.question} style={styles.faq}>
+            <TouchableOpacity
+              style={styles.faqHeader}
+              onPress={() => setOpenIndex(open ? null : index)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+            >
+              <Text style={styles.question}>{faq.question}</Text>
+              {open ? <ChevronUp size={20} color={Colors.primary} /> : <ChevronDown size={20} color={Colors.textMuted} />}
             </TouchableOpacity>
-
-            <TouchableOpacity style={styles.channelRow} onPress={handleEmailSupport}>
-              <View style={styles.channelIconBox}>
-                <Mail size={18} color={Colors.primary} />
-              </View>
-              <View style={styles.channelInfo}>
-                <Text style={styles.channelName}>Counter Desk Email</Text>
-                <Text style={styles.channelSub}>partner-desk@doctimings.com</Text>
-              </View>
-              <ExternalLink size={16} color={Colors.primary} />
-            </TouchableOpacity>
+            {open ? <Text style={styles.answer}>{faq.answer}</Text> : null}
           </View>
-        </View>
-
-        {/* Operational FAQs */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>FREQUENTLY ASKED QUESTIONS</Text>
-        </View>
-
-        <View style={styles.faqList}>
-          {FAQS.map((faq, index) => {
-            const isOpen = openFaqIndex === index;
-            return (
-              <View key={index} style={styles.faqCard}>
-                <TouchableOpacity
-                  style={styles.faqHeader}
-                  onPress={() => toggleFaq(index)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.faqQuestion}>{faq.question}</Text>
-                  {isOpen ? (
-                    <ChevronUp size={20} color={Colors.primary} />
-                  ) : (
-                    <ChevronDown size={20} color={Colors.textMuted} />
-                  )}
-                </TouchableOpacity>
-                {isOpen && <Text style={styles.faqAnswer}>{faq.answer}</Text>}
-              </View>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+        );
+      })}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: Spacing.sm,
-  },
-  cardTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  cardDesc: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-    lineHeight: 18,
-  },
-  channelsList: {
-    marginTop: Spacing.xs,
-    gap: Spacing.xs,
-  },
-  channelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-    gap: Spacing.md,
-  },
-  channelIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  channelInfo: {
-    flex: 1,
-  },
-  channelName: {
-    ...Typography.labelMd,
-    color: Colors.textPrimary,
-  },
-  channelSub: {
-    ...Typography.bodySm,
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  sectionHeaderRow: {
-    marginTop: Spacing.sm,
-  },
-  sectionTitle: {
-    ...Typography.labelSm,
-    color: Colors.textMuted,
-    letterSpacing: 0.8,
-    fontWeight: '700',
-  },
-  faqList: {
-    gap: Spacing.sm,
-  },
-  faqCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  faqHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  faqQuestion: {
-    ...Typography.labelLg,
-    color: Colors.textPrimary,
-    flex: 1,
-  },
-  faqAnswer: {
-    ...Typography.bodyMd,
-    color: Colors.textSecondary,
-    lineHeight: 20,
-    marginTop: Spacing.sm,
-    paddingTop: Spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-  },
+  hours: { ...Typography.bodySm, marginTop: -Spacing.xs },
+  faq: { backgroundColor: Colors.surface, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
+  faqHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, minHeight: TAP_TARGET + 8 },
+  question: { ...Typography.labelLg, color: Colors.textPrimary, flex: 1 },
+  answer: { ...Typography.bodyMd, color: Colors.textSecondary, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
 });

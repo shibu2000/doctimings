@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { ResetPasswordDialog } from './ResetPasswordDialog';
 import { api } from '../../lib/api';
 import { useAction } from '../../lib/directory';
-import { relativeTime } from '../../lib/time';
+import { relativeTime, formatTimestampDate } from '../../lib/time';
 import type { CreatedInvite, Doctor } from '../../lib/types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -45,17 +45,18 @@ export const DoctorAccessCard = ({ doctor }: { doctor: Doctor }) => {
     <Card>
       <CardHeader title="Doctor’s own account" />
       <div className="px-5 pb-4 space-y-3 text-sm">
-        {query.isLoading && <p className="text-slate-500">Loading…</p>}
+        {query.isLoading && <p className="text-subtle">Loading…</p>}
+        {query.error && <p className="text-danger">{query.error.message}</p>}
         {account ? (
           <>
-            <p className="flex items-center gap-1.5 text-slate-800">
-              <UserCheck className="w-4 h-4 text-emerald-600" />
+            <p className="flex items-center gap-1.5 text-ink">
+              <UserCheck className="w-4 h-4 text-success" />
               Claimed by {account.name}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-subtle">
               {account.email} · {account.phone} · since {relativeTime(account.createdAt)}
             </p>
-            <p className="text-xs text-slate-500">The doctor can update their own leave and timing. Establishments can no longer edit this profile.</p>
+            <p className="text-xs text-subtle">The doctor can update their own leave and timing. Establishments can no longer edit this profile.</p>
             <div className="flex flex-wrap gap-2">
               {isSuperAdmin && (
                 <Button variant="outline" size="sm" onClick={() => setResetting(true)}>
@@ -70,16 +71,16 @@ export const DoctorAccessCard = ({ doctor }: { doctor: Doctor }) => {
         ) : (
           query.data && (
             <>
-              <p className="text-slate-600">Not claimed. The doctor can request it from the Partner app, or you can create a code for them.</p>
+              <p className="text-muted">Not claimed. The doctor can request it from the Partner app, or you can create a code for them.</p>
               {lastClaim && lastClaim.status !== 'completed' && (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-subtle">
                   Last request: {lastClaim.claimantName} · <Badge tone={lastClaim.status === 'pending' ? 'amber' : 'slate'}>{lastClaim.status}</Badge>
                 </p>
               )}
               {query.data.invitations.map(i => (
-                <div key={i.id} className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2">
-                  <span className="flex-1 text-xs text-amber-900">
-                    Code for {i.name} not used yet · expires {new Date(i.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                <div key={i.id} className="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2">
+                  <span className="flex-1 text-xs text-warning-ink">
+                    Code for {i.name} not used yet · expires {formatTimestampDate(i.expiresAt)}
                   </span>
                   <Button variant="ghost" size="icon" aria-label="Cancel code" onClick={() => revoke.mutate(i.id)}>
                     <XCircle className="w-4 h-4" />
@@ -89,7 +90,7 @@ export const DoctorAccessCard = ({ doctor }: { doctor: Doctor }) => {
               <Button variant="outline" size="sm" icon={<KeyRound className="w-3.5 h-3.5" />} loading={invite.isPending} onClick={() => invite.mutate(undefined)}>
                 {query.data.invitations.length ? 'Create a new code (cancels the old one)' : 'Create code for the doctor'}
               </Button>
-              <p className="text-xs text-slate-500">Only share it after calling {doctor.primaryPhone || 'the doctor'} to confirm it’s really them.</p>
+              <p className="text-xs text-subtle">Only share it after calling {doctor.primaryPhone || 'the doctor'} to confirm it’s really them.</p>
             </>
           )
         )}

@@ -46,7 +46,7 @@ export const QuickFind = () => {
 
   return (
     <div className="relative w-full max-w-md">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint" />
       <input
         ref={input}
         value={term}
@@ -72,13 +72,13 @@ export const QuickFind = () => {
           }
         }}
         placeholder="Find a doctor or place…  ( / )"
-        className="w-full h-10 rounded-lg bg-slate-100 border border-transparent pl-9 pr-3 text-sm placeholder:text-slate-500 focus:bg-white focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+        className="w-full h-10 rounded-lg bg-soft border border-transparent pl-9 pr-3 text-sm placeholder:text-subtle focus:bg-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
         aria-label="Find a doctor or place"
       />
       {open && term.trim() && (
-        <div className="absolute z-40 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg py-1 max-h-96 overflow-y-auto">
+        <div className="absolute z-40 mt-1 w-full rounded-xl border border-border bg-surface shadow-lg py-1 max-h-96 overflow-y-auto">
           {results.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-slate-500">No match for “{term}”</p>
+            <p className="px-3 py-3 text-sm text-subtle">No match for “{term}”</p>
           ) : (
             results.map((r, i) => (
               <button
@@ -86,16 +86,16 @@ export const QuickFind = () => {
                 onMouseDown={e => e.preventDefault()}
                 onClick={() => go(r.to)}
                 onMouseEnter={() => setActive(i)}
-                className={cn('w-full flex items-center gap-3 px-3 py-2 text-left', i === active && 'bg-teal-50')}
+                className={cn('w-full flex items-center gap-3 px-3 py-2 text-left', i === active && 'bg-primary-tint')}
               >
                 {r.kind === 'doctor' ? (
-                  <Stethoscope className="w-4 h-4 text-teal-700 shrink-0" />
+                  <Stethoscope className="w-4 h-4 text-primary shrink-0" />
                 ) : (
-                  <Building2 className="w-4 h-4 text-slate-500 shrink-0" />
+                  <Building2 className="w-4 h-4 text-subtle shrink-0" />
                 )}
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-slate-900 truncate">{r.title}</span>
-                  <span className="block text-xs text-slate-500 truncate">{r.meta}</span>
+                  <span className="block text-sm font-medium text-ink truncate">{r.title}</span>
+                  <span className="block text-xs text-subtle truncate">{r.meta}</span>
                 </span>
               </button>
             ))

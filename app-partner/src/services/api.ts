@@ -10,7 +10,12 @@ import {
   PartnerUser,
   PartnerAccount,
   TeamView,
-  CreatedInvite
+  CreatedInvite,
+  LiveUpdate,
+  LivePatch,
+  PlatformMeta,
+  EstablishmentStats,
+  StatRange
 } from '../types';
 
 const DEFAULT_API_HOST = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
@@ -28,7 +33,33 @@ const tokenStore = {
   clear: () => (Platform.OS === 'web' ? AsyncStorage.removeItem(TOKEN_KEY) : SecureStore.deleteItemAsync(SECURE_TOKEN_KEY))
 };
 
-type Result<T> = { success: boolean; data?: T; error?: { code?: string; message: string } };
+const REQUEST_TIMEOUT_MS = 15000;
+
+export type ApiResult<T> = { success: boolean; status?: number; data?: T; error?: { code?: string; message: string } };
+
+export type EstablishmentEdit = Partial<Pick<Establishment, 'phone' | 'address' | 'proprietorName' | 'licenseNumber'>>;
+
+export type ScheduleInput = {
+  dayOfWeek: string;
+  startTime: string;
+  endTime: string;
+  practiceLocationId?: string;
+  shiftName?: string;
+  maxTokens?: number;
+};
+
+export type OverrideInput = {
+  doctorId: string;
+  establishmentId: string;
+  date: string;
+  overrideType: 'unavailable' | 'changed' | 'additional';
+  publicReason: string;
+  startTime?: string;
+  endTime?: string;
+};
+
+const OFFLINE_MESSAGE = 'No internet connection. Check your connection and try again.';
+const TIMEOUT_MESSAGE = 'The server is taking too long to respond. Check your connection and try again.';
 
 const mapOverride = (o: any): TemporaryOverride => ({
   id: o.id,
@@ -39,10 +70,15 @@ const mapOverride = (o: any): TemporaryOverride => ({
   overrideDate: o.date,
   overrideType: o.overrideType,
   note: o.publicReason ?? '',
+  standardShift: o.standardShift ?? undefined,
   startTime: o.newStartTime ?? undefined,
   endTime: o.newEndTime ?? undefined,
+  reportedBy: o.reportedBy ?? undefined,
   createdAt: o.createdAt
 });
+
+const withoutEmpty = <T extends Record<string, unknown>>(data: T) =>
+  Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== '')) as Partial<T>;
 
 class ApiService {
   private token: string | null = null;
@@ -55,7 +91,8 @@ class ApiService {
   async initToken(): Promise<string | null> {
     try {
       this.token = await tokenStore.get();
-      await AsyncStorage.multiRemove(['@doctimings_partner_token', '@docnear_partner_token']).catch(() => {});
+      const legacyKeys = Platform.OS === 'web' ? ['@docnear_partner_token'] : [TOKEN_KEY, '@docnear_partner_token'];
+      await AsyncStorage.multiRemove(legacyKeys).catch(() => {});
       return this.token;
     } catch {
       return null;
@@ -89,47 +126,39 @@ class ApiService {
     } catch {}
   }
 
-  private async request<T>(
-    endpoint: string,
-    options: RequestInit = {}
-  ): Promise<{ success: boolean; data?: T; error?: { code?: string; message: string } }> {
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResult<T>> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(options.headers as Record<string, string>),
       };
+      if (this.token) headers.Authorization = `Bearer ${this.token}`;
 
-      if (this.token) {
-        headers['Authorization'] = `Bearer ${this.token}`;
-      }
-
-      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
-        ...options,
-        headers,
-      });
-
-      const json = await res.json().catch(() => ({
-        success: false,
-        error: { message: `HTTP ${res.status}: Failed to parse response` },
-      }));
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, signal: controller.signal });
+      const json = await res.json().catch(() => null);
 
       if (res.status === 401 && this.token && !endpoint.startsWith('/auth/login')) {
         this.unauthorizedListener?.();
       }
 
-      if (!res.ok || !json.success) {
+      if (!res.ok || !json?.success) {
         return {
           success: false,
-          error: json.error || { message: `Request failed with status ${res.status}` },
+          status: res.status,
+          error: json?.error || { message: res.status >= 500 ? 'Something went wrong on our side. Please try again shortly.' : `Request failed (${res.status})` },
         };
       }
 
-      return { success: true, data: json.data };
-    } catch {
+      return { success: true, status: res.status, data: json.data };
+    } catch (e) {
       return {
         success: false,
-        error: { message: 'No internet connection. Please check your connection and try again.' },
+        error: { code: 'NETWORK', message: (e as Error)?.name === 'AbortError' ? TIMEOUT_MESSAGE : OFFLINE_MESSAGE },
       };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -192,7 +221,6 @@ class ApiService {
     });
   }
 
-  // --- Auth Endpoints ---
   async login(email: string, password: string) {
     const res = await this.request<{ token: string; user: PartnerUser }>('/auth/login', {
       method: 'POST',
@@ -210,9 +238,9 @@ class ApiService {
 
   async logout() {
     await this.setToken(null);
+    await AsyncStorage.multiRemove([ESTABLISHMENT_KEY, '@docnear_partner_current_establishment_id']).catch(() => {});
   }
 
-  // --- Establishment Endpoints ---
   async getEstablishments() {
     return this.request<Establishment[]>('/establishments');
   }
@@ -221,11 +249,15 @@ class ApiService {
     return this.request<Establishment>(`/establishments/${id}`);
   }
 
-  async updateEstablishment(id: string, data: Partial<Establishment>) {
+  async updateEstablishment(id: string, data: EstablishmentEdit) {
     return this.request<Establishment>(`/establishments/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
+  }
+
+  async confirmEstablishment(id: string) {
+    return this.request<Establishment>(`/establishments/${id}`, { method: 'PUT', body: '{}' });
   }
 
   async getPracticeLocations(establishmentId: string) {
@@ -247,7 +279,6 @@ class ApiService {
     });
   }
 
-  // --- Doctor Endpoints ---
   async getDoctors(params: { establishmentId?: string; specialty?: string; q?: string } = {}) {
     const query = new URLSearchParams();
     if (params.establishmentId) query.append('establishmentId', params.establishmentId);
@@ -265,87 +296,40 @@ class ApiService {
   async createDoctor(data: {
     fullName: string;
     specialty: string;
-    registrationNumber: string;
+    registrationNumber?: string;
     council?: string;
-    qualifications: string;
+    qualifications?: string;
     experienceYears?: number;
-    primaryPhone: string;
+    primaryPhone?: string;
     email?: string;
-    languages?: string[];
-    photoUrl?: string;
-    affiliatedEstablishmentIds?: string[];
-    consultationFee?: number;
+    affiliatedEstablishmentIds: string[];
   }) {
-    const payload = {
-      fullName: data.fullName.trim(),
-      specialty: data.specialty,
-      registrationNumber: data.registrationNumber.trim(),
-      council: data.council || 'West Bengal Medical Council',
-      qualifications: data.qualifications.trim(),
-      experienceYears: data.experienceYears ?? 0,
-      primaryPhone: data.primaryPhone.trim(),
-      email: data.email?.trim() || undefined,
-      languages: data.languages || ['Bengali', 'English'],
-      affiliatedEstablishmentIds: data.affiliatedEstablishmentIds || [],
-    };
     return this.request<Doctor>('/doctors', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(withoutEmpty(data)),
     });
   }
 
-  async updateDoctor(id: string, data: Partial<Doctor>) {
-    return this.request<Doctor>(`/doctors/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
+  async confirmDoctor(id: string) {
+    return this.request<Doctor>(`/doctors/${id}`, { method: 'PUT', body: '{}' });
   }
 
-  // --- Schedules & Overrides Endpoints ---
   async getSchedules(params: { doctorId?: string; establishmentId?: string } = {}) {
-    const query = new URLSearchParams();
-    if (params.doctorId) query.append('doctorId', params.doctorId);
-    if (params.establishmentId) query.append('establishmentId', params.establishmentId);
-
-    const qs = query.toString() ? `?${query.toString()}` : '';
-    return this.request<DoctorScheduleSlot[]>(`/schedules${qs}`);
+    const query = new URLSearchParams(withoutEmpty(params) as Record<string, string>).toString();
+    return this.request<DoctorScheduleSlot[]>(`/schedules${query ? `?${query}` : ''}`);
   }
 
-  async createSchedule(data: {
-    doctorId: string;
-    establishmentId: string;
-    practiceLocationId?: string;
-    dayOfWeek: string;
-    shiftName: string;
-    startTime: string;
-    endTime: string;
-    roomNumber?: string;
-    maxTokens?: number;
-    tokenPolicy?: string;
-    consultationFee?: number;
-  }) {
-    const payload = {
-      doctorId: data.doctorId,
-      establishmentId: data.establishmentId,
-      practiceLocationId: data.practiceLocationId || undefined,
-      dayOfWeek: data.dayOfWeek,
-      shiftName: data.shiftName || 'General Consultation',
-      startTime: data.startTime,
-      endTime: data.endTime,
-      roomNumber: data.roomNumber || undefined,
-      tokenPolicy: data.tokenPolicy || 'First Come First Served',
-      maxTokens: data.maxTokens || 25,
-    };
+  async createSchedule(data: ScheduleInput & { doctorId: string; establishmentId: string }) {
     return this.request<DoctorScheduleSlot>('/schedules', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(withoutEmpty(data)),
     });
   }
 
-  async updateSchedule(id: string, data: Partial<DoctorScheduleSlot>) {
+  async updateSchedule(id: string, data: Partial<ScheduleInput>) {
     return this.request<DoctorScheduleSlot>(`/schedules/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(data),
+      body: JSON.stringify(withoutEmpty(data)),
     });
   }
 
@@ -356,45 +340,49 @@ class ApiService {
   }
 
   async getOverrides(params: { doctorId?: string; establishmentId?: string } = {}) {
-    const query = new URLSearchParams();
-    if (params.doctorId) query.append('doctorId', params.doctorId);
-    if (params.establishmentId) query.append('establishmentId', params.establishmentId);
-
-    const qs = query.toString() ? `?${query.toString()}` : '';
-    const res = await this.request<any[]>(`/schedules/overrides${qs}`);
-    return { ...res, data: res.data?.map(mapOverride) } as Result<TemporaryOverride[]>;
+    const query = new URLSearchParams(withoutEmpty(params) as Record<string, string>).toString();
+    const res = await this.request<any[]>(`/schedules/overrides${query ? `?${query}` : ''}`);
+    return { ...res, data: res.data?.map(mapOverride) } as ApiResult<TemporaryOverride[]>;
   }
 
-  async createOverride(data: {
-    scheduleId?: string;
-    doctorId: string;
-    establishmentId: string;
-    overrideDate: string;
-    overrideType: 'unavailable' | 'changed' | 'additional';
-    note: string;
-    delayMinutes?: number;
-    startTime?: string;
-    endTime?: string;
-    standardShift?: string;
-    publicReason?: string;
-    internalNote?: string;
-  }) {
-    const payload = {
-      doctorId: data.doctorId,
-      establishmentId: data.establishmentId,
-      date: data.overrideDate,
-      overrideType: data.overrideType,
-      newStartTime: data.startTime || undefined,
-      newEndTime: data.endTime || undefined,
-      publicReason: data.publicReason || data.note || (data.delayMinutes ? `Doctor running late by ${data.delayMinutes} mins` : 'Not available today'),
-      internalNote: data.internalNote || '',
-    };
-
+  async createOverride(data: OverrideInput) {
     const res = await this.request<any>('/schedules/overrides', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        doctorId: data.doctorId,
+        establishmentId: data.establishmentId,
+        date: data.date,
+        overrideType: data.overrideType,
+        newStartTime: data.startTime,
+        newEndTime: data.endTime,
+        publicReason: data.publicReason.trim(),
+      }),
     });
-    return { ...res, data: res.data ? mapOverride(res.data) : undefined } as Result<TemporaryOverride>;
+    return { ...res, data: res.data ? mapOverride(res.data) : undefined } as ApiResult<TemporaryOverride>;
+  }
+
+  async getLive(params: { doctorId?: string; establishmentId?: string }) {
+    const query = new URLSearchParams(withoutEmpty(params) as Record<string, string>).toString();
+    return this.request<LiveUpdate[]>(`/live${query ? `?${query}` : ''}`);
+  }
+
+  async updateLive(doctorId: string, establishmentId: string, patch: LivePatch) {
+    return this.request<LiveUpdate>(`/live/${doctorId}/${establishmentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  async clearLive(doctorId: string, establishmentId: string) {
+    return this.request<unknown>(`/live/${doctorId}/${establishmentId}`, { method: 'DELETE' });
+  }
+
+  async getMeta() {
+    return this.request<PlatformMeta>('/meta');
+  }
+
+  async getEstablishmentStats(establishmentId: string, days: StatRange) {
+    return this.request<EstablishmentStats>(`/establishments/${establishmentId}/stats?days=${days}`);
   }
 
   async deleteOverride(id: string) {

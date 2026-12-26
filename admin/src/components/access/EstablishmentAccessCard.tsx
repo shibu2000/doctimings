@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { ResetPasswordDialog } from './ResetPasswordDialog';
 import { api } from '../../lib/api';
 import { useAction } from '../../lib/directory';
-import { relativeTime } from '../../lib/time';
+import { relativeTime, formatTimestampDate } from '../../lib/time';
 import type { CreatedInvite, Establishment, Member } from '../../lib/types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -14,6 +14,17 @@ import { SelectInput, TextInput } from '../ui/Field';
 import { Card, CardHeader } from '../ui/Layout';
 import { CodeDialog } from './CodeDialog';
 
+type InviteRole = 'Owner' | 'Staff';
+
+interface InviteForm {
+  role: InviteRole;
+  name: string;
+  phone: string;
+}
+
+const blankForm = (establishment: Establishment, role: InviteRole): InviteForm =>
+  role === 'Owner' ? { role, name: establishment.proprietorName, phone: establishment.phone } : { role, name: '', phone: '' };
+
 export const EstablishmentAccessCard = ({ establishment }: { establishment: Establishment }) => {
   const client = useQueryClient();
   const key = ['establishment-access', establishment.id];
@@ -21,7 +32,7 @@ export const EstablishmentAccessCard = ({ establishment }: { establishment: Esta
   const refresh = () => client.invalidateQueries({ queryKey: key });
 
   const [inviting, setInviting] = useState(false);
-  const [form, setForm] = useState({ role: 'Owner' as 'Owner' | 'Staff', name: establishment.proprietorName, phone: establishment.phone });
+  const [form, setForm] = useState<InviteForm>(() => blankForm(establishment, 'Owner'));
   const [created, setCreated] = useState<CreatedInvite | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [resetting, setResetting] = useState<Member | null>(null);
@@ -52,15 +63,15 @@ export const EstablishmentAccessCard = ({ establishment }: { establishment: Esta
         description={hasOwner ? 'People who can update this place from the Partner app.' : 'Hand this place over so the owner can keep doctors and timing up to date.'}
       />
       <div className="px-5 pb-4 space-y-3">
-        {query.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
-        {query.error && <p className="text-sm text-rose-700">{query.error.message}</p>}
+        {query.isLoading && <p className="text-sm text-subtle">Loading…</p>}
+        {query.error && <p className="text-sm text-danger">{query.error.message}</p>}
         {query.data?.members.map(m => (
           <div key={m.id} className="flex items-start gap-2">
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">
+              <p className="text-sm font-medium text-ink truncate">
                 {m.name} <Badge tone={m.role === 'Owner' ? 'teal' : 'slate'}>{m.role}</Badge>
               </p>
-              <p className="text-xs text-slate-500 truncate">
+              <p className="text-xs text-subtle truncate">
                 {m.phone} · active {relativeTime(m.lastActive)}
               </p>
             </div>
@@ -75,11 +86,11 @@ export const EstablishmentAccessCard = ({ establishment }: { establishment: Esta
           </div>
         ))}
         {query.data?.invitations.map(i => (
-          <div key={i.id} className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2">
+          <div key={i.id} className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2">
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-amber-900">{i.name}</p>
-              <p className="text-xs text-amber-800">{i.role === 'Owner' ? 'Owner' : 'Counter staff'} code not used yet</p>
-              <p className="text-xs text-amber-800">Expires {new Date(i.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
+              <p className="text-sm font-medium text-warning-ink">{i.name}</p>
+              <p className="text-xs text-warning-ink">{i.role === 'Owner' ? 'Owner' : 'Counter staff'} code not used yet</p>
+              <p className="text-xs text-warning-ink">Expires {formatTimestampDate(i.expiresAt)}</p>
             </div>
             <Button variant="ghost" size="icon" aria-label="Cancel code" loading={revoke.isPending && revoke.variables === i.id} onClick={() => revoke.mutate(i.id)}>
               <XCircle className="w-4 h-4" />
@@ -91,7 +102,7 @@ export const EstablishmentAccessCard = ({ establishment }: { establishment: Esta
           size="sm"
           icon={<KeyRound className="w-3.5 h-3.5" />}
           onClick={() => {
-            setForm(f => ({ ...f, role: hasOwner ? 'Staff' : 'Owner' }));
+            setForm(blankForm(establishment, hasOwner ? 'Staff' : 'Owner'));
             setInviting(true);
           }}
         >
@@ -116,7 +127,7 @@ export const EstablishmentAccessCard = ({ establishment }: { establishment: Esta
         }
       >
         <div className="space-y-3">
-          <SelectInput label="Access" value={form.role} onChange={e => setForm({ ...form, role: e.target.value as 'Owner' | 'Staff' })} hint={form.role === 'Owner' ? 'Can update everything here and add their own counter staff.' : 'Can update doctors and timing, but not manage people.'}>
+          <SelectInput label="Access" value={form.role} onChange={e => setForm({ ...form, role: e.target.value as InviteRole })} hint={form.role === 'Owner' ? 'Can update everything here and add their own counter staff.' : 'Can update doctors and timing, but not manage people.'}>
             <option value="Owner">Owner</option>
             <option value="Staff">Counter staff</option>
           </SelectInput>

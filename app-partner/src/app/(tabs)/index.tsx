@@ -1,14 +1,25 @@
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Building2, CalendarOff, ChevronDown, DoorOpen, Plus, Stethoscope, Undo2, Users } from 'lucide-react-native';
-import { Colors, Radius, Spacing } from '../../constants/theme';
+import { useQueryClient } from '@tanstack/react-query';
+import { Building2, CalendarOff, Check, ChevronDown, CloudOff, DoorOpen, Plus, Radio, Stethoscope, Undo2, Users } from 'lucide-react-native';
+import { Screen } from '../../components/Screen';
+import { Card, CardHeader } from '../../components/Card';
+import { Button } from '../../components/Button';
+import { Notice } from '../../components/Notice';
+import { Sheet } from '../../components/Sheet';
+import { EmptyState } from '../../components/EmptyState';
+import { LiveControls } from '../../components/LiveControls';
+import { LiveUpsell } from '../../components/LiveUpsell';
+import { WeekInsightsCard } from '../../components/WeekInsightsCard';
+import { Colors, Radius, Spacing, TAP_TARGET, Typography } from '../../constants/theme';
 import { api } from '../../services/api';
 import { useAuth } from '../../store/AuthContext';
 import { usePartner } from '../../store/PartnerContext';
+import { useRefresh } from '../../hooks/useRefresh';
+import { STATS_QUERY } from '../../hooks/useEstablishmentStats';
 import { TemporaryOverride } from '../../types';
-import { addDaysIso, dayNameOf, formatDayLabel, formatTime12, todayInIndia } from '../../utils/date';
+import { addDaysIso, dayNameOf, formatDayLabel, formatRange, todayInIndia } from '../../utils/date';
 
 interface TodaySession {
   key: string;
@@ -20,8 +31,11 @@ interface TodaySession {
   override?: TemporaryOverride;
 }
 
+const firstName = (name?: string) => name?.replace(/^dr\.?\s*/i, '').split(' ')[0] ?? '';
+
 export default function HomeScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const {
     currentEstablishment,
@@ -33,12 +47,16 @@ export default function HomeScreen() {
     canManagePeople,
     setEstablishment,
     refreshOverrides,
-    refreshSchedules,
-    refreshDoctors,
+    refreshAll,
+    liveSittings,
+    isLiveReady,
+    isLiveStale,
   } = usePartner();
   const [switching, setSwitching] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const { refreshing, onRefresh } = useRefresh(
+    useCallback(() => Promise.all([refreshAll(), queryClient.invalidateQueries({ queryKey: [STATS_QUERY] })]), [refreshAll, queryClient])
+  );
 
   const today = todayInIndia();
   const dayName = dayNameOf(today);
@@ -47,14 +65,18 @@ export default function HomeScreen() {
   const sessions = useMemo<TodaySession[]>(() => {
     const todays = overrides.filter(o => o.establishmentId === currentEstablishment?.id && o.overrideDate === today);
     const list: TodaySession[] = [];
+    const shownChanges = new Set<string>();
     for (const s of schedules.filter(x => x.isActive && x.dayOfWeek === dayName)) {
       const own = todays.filter(o => o.doctorId === s.doctorId);
       const away = own.find(o => o.overrideType === 'unavailable');
       const changed = own.find(o => o.overrideType === 'changed' && o.startTime && o.endTime);
       const base = { doctorId: s.doctorId, doctorName: names.get(s.doctorId) ?? s.doctorName ?? 'Doctor' };
       if (away) list.push({ ...base, key: `${s.id}-away`, start: s.startTime, end: s.endTime, status: 'away', override: away });
-      else if (changed) list.push({ ...base, key: `${s.id}-changed`, start: changed.startTime!, end: changed.endTime!, status: 'changed', override: changed });
-      else list.push({ ...base, key: s.id, start: s.startTime, end: s.endTime, status: 'scheduled' });
+      else if (changed) {
+        if (shownChanges.has(changed.id)) continue;
+        shownChanges.add(changed.id);
+        list.push({ ...base, key: `${s.id}-changed`, start: changed.startTime!, end: changed.endTime!, status: 'changed', override: changed });
+      } else list.push({ ...base, key: s.id, start: s.startTime, end: s.endTime, status: 'scheduled' });
     }
     for (const o of todays.filter(x => x.overrideType === 'additional' && x.startTime && x.endTime)) {
       list.push({ key: o.id, doctorId: o.doctorId, doctorName: names.get(o.doctorId) ?? o.doctorName ?? 'Doctor', start: o.startTime!, end: o.endTime!, status: 'extra', override: o });
@@ -63,18 +85,9 @@ export default function HomeScreen() {
   }, [schedules, overrides, names, dayName, today, currentEstablishment?.id]);
 
   const upcoming = useMemo(
-    () =>
-      overrides
-        .filter(o => o.overrideDate > today && o.overrideDate <= addDaysIso(today, 7))
-        .sort((a, b) => a.overrideDate.localeCompare(b.overrideDate)),
+    () => overrides.filter(o => o.overrideDate > today && o.overrideDate <= addDaysIso(today, 7)).sort((a, b) => a.overrideDate.localeCompare(b.overrideDate)),
     [overrides, today]
   );
-
-  const refresh = async () => {
-    setRefreshing(true);
-    await Promise.all([refreshOverrides(), refreshSchedules(), refreshDoctors()]);
-    setRefreshing(false);
-  };
 
   const markAway = (session: TodaySession) =>
     Alert.alert(`${session.doctorName} not available today?`, 'Patients will see that this session is cancelled.', [
@@ -88,9 +101,9 @@ export default function HomeScreen() {
           const res = await api.createOverride({
             doctorId: session.doctorId,
             establishmentId: currentEstablishment.id,
-            overrideDate: today,
+            date: today,
             overrideType: 'unavailable',
-            note: 'Not available today',
+            publicReason: 'Not available today',
           });
           setBusy(null);
           if (!res.success) Alert.alert('Not saved', res.error?.message || 'Please try again.');
@@ -109,15 +122,25 @@ export default function HomeScreen() {
 
   if (!currentEstablishment) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.center}>
-          <Text style={styles.body}>
-            {isDoctor ? 'Your profile is not linked to any place yet. Ask the pharmacy or chamber where you sit to add you.' : 'No establishment is linked to this account yet.'}
-          </Text>
-        </View>
-      </SafeAreaView>
+      <Screen tab refreshing={refreshing} onRefresh={onRefresh} contentStyle={styles.centered}>
+        <EmptyState
+          icon={Building2}
+          title={isDoctor ? 'Not linked to a place yet' : 'No establishment linked'}
+          message={
+            isDoctor
+              ? 'Ask the clinic or chamber where you sit to add you. Pull down to check again.'
+              : 'This account is not linked to any establishment yet. Pull down to check again.'
+          }
+        />
+      </Screen>
     );
   }
+
+  const lockedSittings = liveSittings.filter(s => !s.canUse);
+  const lockedPlaces = [...new Map(lockedSittings.map(s => [s.establishmentId, s])).values()];
+  const showPlace = isDoctor && establishments.length > 1;
+  const canSwitch = establishments.length > 1;
+  const area = [currentEstablishment.subDistrict, currentEstablishment.district].filter(Boolean).join(', ');
 
   const actions = [
     { label: 'Doctors', icon: Stethoscope, onPress: () => router.push('/(tabs)/doctors'), show: !isDoctor },
@@ -128,141 +151,205 @@ export default function HomeScreen() {
   ].filter(a => a.show);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
-        <Text style={styles.greeting}>Good day{user?.name ? `, ${user.name.replace(/^dr\.?\s*/i, '').split(' ')[0]}` : ''}</Text>
-        <TouchableOpacity
-          style={styles.placeRow}
-          disabled={establishments.length < 2}
-          onPress={() => setSwitching(true)}
-          accessibilityLabel="Switch establishment"
-        >
+    <Screen
+      tab
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      overlay={
+        <Sheet visible={switching} title="Switch establishment" onClose={() => setSwitching(false)}>
+          <View>
+            {establishments.map(e => {
+              const on = e.id === currentEstablishment.id;
+              return (
+                <TouchableOpacity
+                  key={e.id}
+                  style={styles.sheetRow}
+                  onPress={() => {
+                    setEstablishment(e);
+                    setSwitching(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${e.name}${e.memberRole ? `, ${e.memberRole === 'Owner' ? 'owner' : 'counter staff'}` : ''}`}
+                >
+                  <View style={styles.flex}>
+                    <Text style={[styles.placeName, on && styles.placeOn]}>{e.name}</Text>
+                    <Text style={styles.meta}>{e.memberRole === 'Owner' ? 'Owner' : e.memberRole === 'Staff' ? 'Counter staff' : e.subDistrict}</Text>
+                  </View>
+                  {on ? <Check size={20} color={Colors.primary} /> : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </Sheet>
+      }
+    >
+      <Text style={styles.greeting} accessibilityRole="header">
+        Good day{user?.name ? `, ${firstName(user.name)}` : ''}
+      </Text>
+      <Card
+        style={styles.placeRow}
+        onPress={canSwitch ? () => setSwitching(true) : undefined}
+        accessibilityLabel={`${currentEstablishment.name}${area ? `, ${area}` : ''}`}
+        accessibilityHint={canSwitch ? 'Switch establishment' : undefined}
+      >
+        <View style={styles.placeIcon}>
           <Building2 size={18} color={Colors.primary} />
-          <View style={styles.flex}>
-            <Text style={styles.placeName}>{currentEstablishment.name}</Text>
-            <Text style={styles.meta}>{[currentEstablishment.subDistrict, currentEstablishment.district].filter(Boolean).join(', ')}</Text>
-          </View>
-          {establishments.length > 1 && <ChevronDown size={18} color={Colors.textSecondary} />}
-        </TouchableOpacity>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{isDoctor ? 'Your sessions here today' : 'Today'} · {dayName}</Text>
-          {sessions.length === 0 ? (
-            <Text style={styles.body}>No sessions today.</Text>
-          ) : (
-            sessions.map(s => (
-              <View key={s.key} style={styles.sessionRow}>
-                <View style={styles.flex}>
-                  <Text style={[styles.time, s.status === 'away' && styles.struck]}>
-                    {formatTime12(s.start)} – {formatTime12(s.end)}
-                  </Text>
-                  {!isDoctor && <Text style={styles.doctor}>{s.doctorName}</Text>}
-                  {s.status === 'away' && <Text style={styles.away}>Not available · {s.override?.note}</Text>}
-                  {s.status === 'changed' && <Text style={styles.changed}>Changed hours today</Text>}
-                  {s.status === 'extra' && <Text style={styles.changed}>Extra session</Text>}
-                </View>
-                {busy === s.key ? (
-                  <ActivityIndicator color={Colors.primary} />
-                ) : s.override ? (
-                  <TouchableOpacity style={styles.smallButton} onPress={() => undo(s.key, s.override!)}>
-                    <Undo2 size={14} color={Colors.textPrimary} />
-                    <Text style={styles.smallButtonText}>Undo</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity style={styles.smallButton} onPress={() => markAway(s)}>
-                    <CalendarOff size={14} color={Colors.error} />
-                    <Text style={styles.smallButtonText}>Not available</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))
-          )}
         </View>
+        <View style={styles.flex}>
+          <Text style={styles.placeName} numberOfLines={1}>
+            {currentEstablishment.name}
+          </Text>
+          {area ? <Text style={styles.meta}>{area}</Text> : null}
+        </View>
+        {canSwitch ? <ChevronDown size={18} color={Colors.textSecondary} /> : null}
+      </Card>
 
-        {actions.length > 0 && (
-          <View style={styles.actions}>
-            {actions.map(a => (
-              <TouchableOpacity key={a.label} style={styles.action} onPress={a.onPress}>
-                <a.icon size={20} color={Colors.primary} />
-                <Text style={styles.actionText}>{a.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+      <View style={styles.sectionHead}>
+        <View style={styles.liveTitleRow}>
+          <Radio size={20} color={Colors.success} />
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Live now
+          </Text>
+        </View>
+        <Text style={styles.meta}>
+          {isDoctor ? 'Tell patients where you are today. They see it instantly.' : 'Tap when the doctor arrives, runs late or leaves. Patients see it instantly.'}
+        </Text>
+      </View>
+
+      {isLiveStale ? <Notice tone="warning" icon={CloudOff} message="Couldn’t refresh live status. Showing the last update; pull down to retry." /> : null}
+
+      {lockedPlaces.map(s => (
+        <LiveUpsell key={s.establishmentId} placeName={showPlace || lockedPlaces.length > 1 ? s.establishmentName : undefined} expired={s.planExpired} compact />
+      ))}
+
+      {!isLiveReady && liveSittings.length === 0 ? (
+        <Card style={styles.liveLoading}>
+          <ActivityIndicator color={Colors.primary} accessibilityLabel="Loading live status" />
+        </Card>
+      ) : liveSittings.length === 0 ? (
+        <Card>
+          <Text style={styles.body}>
+            {isDoctor ? 'You have no sessions today.' : 'No doctor has a session here today.'} Live updates open on days with a session.
+          </Text>
+        </Card>
+      ) : (
+        liveSittings.map(s => (
+          <LiveControls key={s.key} sitting={s} showDoctor={!isDoctor} showPlace={showPlace} onOpen={isDoctor ? undefined : () => router.push(`/doctor/${s.doctorId}`)} />
+        ))
+      )}
+
+      {!isDoctor && currentEstablishment.memberRole ? <WeekInsightsCard establishmentId={currentEstablishment.id} /> : null}
+
+      <Card>
+        <CardHeader title={`${isDoctor ? 'Your timetable here' : 'Today’s timetable'} · ${dayName}`} />
+        {sessions.length === 0 ? (
+          <Text style={styles.body}>No sessions today.</Text>
+        ) : (
+          sessions.map(s => (
+            <View key={s.key} style={styles.sessionRow}>
+              <View style={styles.flex}>
+                <Text style={[styles.time, s.status === 'away' && styles.struck]}>{formatRange(s.start, s.end)}</Text>
+                {!isDoctor ? <Text style={styles.doctor}>{s.doctorName}</Text> : null}
+                {s.status === 'away' ? <Text style={styles.away}>Not available{s.override?.note ? ` · ${s.override.note}` : ''}</Text> : null}
+                {s.status === 'changed' ? <Text style={styles.changed}>Changed hours today</Text> : null}
+                {s.status === 'extra' ? <Text style={styles.changed}>Extra session</Text> : null}
+              </View>
+              {s.override ? (
+                <Button
+                  label="Undo"
+                  icon={Undo2}
+                  size="sm"
+                  variant="secondary"
+                  loading={busy === s.key}
+                  onPress={() => undo(s.key, s.override!)}
+                  accessibilityLabel={`Undo change for ${s.doctorName}`}
+                />
+              ) : (
+                <Button
+                  label="Not available"
+                  icon={CalendarOff}
+                  size="sm"
+                  variant="destructive"
+                  loading={busy === s.key}
+                  onPress={() => markAway(s)}
+                  accessibilityLabel={`Mark ${s.doctorName} not available today`}
+                />
+              )}
+            </View>
+          ))
         )}
+      </Card>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Coming up this week</Text>
-          {upcoming.length === 0 ? (
-            <Text style={styles.body}>No changes planned. Regular timing applies.</Text>
-          ) : (
-            upcoming.map(o => (
-              <View key={o.id} style={styles.sessionRow}>
-                <View style={styles.flex}>
-                  <Text style={styles.time}>{formatDayLabel(o.overrideDate, today)}</Text>
-                  <Text style={styles.doctor}>{names.get(o.doctorId) ?? o.doctorName}</Text>
-                  <Text style={o.overrideType === 'unavailable' ? styles.away : styles.changed}>
-                    {o.overrideType === 'unavailable'
-                      ? `Not available · ${o.note}`
-                      : `${o.overrideType === 'additional' ? 'Extra session' : 'Changed hours'} ${o.startTime && o.endTime ? `${formatTime12(o.startTime)} – ${formatTime12(o.endTime)}` : ''}`}
-                  </Text>
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-      </ScrollView>
-
-      <Modal visible={switching} transparent animationType="slide" onRequestClose={() => setSwitching(false)}>
-        <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            <Text style={styles.cardTitle}>Switch establishment</Text>
-            {establishments.map(e => (
-              <TouchableOpacity
-                key={e.id}
-                style={styles.sheetRow}
-                onPress={() => {
-                  setEstablishment(e);
-                  setSwitching(false);
-                }}
-              >
-                <Text style={[styles.placeName, e.id === currentEstablishment.id && { color: Colors.primary }]}>{e.name}</Text>
-                <Text style={styles.meta}>{e.memberRole === 'Owner' ? 'Owner' : e.memberRole === 'Staff' ? 'Counter staff' : ''}</Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity style={styles.sheetRow} onPress={() => setSwitching(false)}>
-              <Text style={styles.meta}>Close</Text>
+      {actions.length > 0 ? (
+        <View style={styles.actions}>
+          {actions.map(a => (
+            <TouchableOpacity key={a.label} style={styles.action} onPress={a.onPress} activeOpacity={0.7} accessibilityRole="button">
+              <a.icon size={20} color={Colors.primary} />
+              <Text style={styles.actionText}>{a.label}</Text>
             </TouchableOpacity>
-          </View>
+          ))}
         </View>
-      </Modal>
-    </SafeAreaView>
+      ) : null}
+
+      <Card>
+        <CardHeader title="Coming up this week" />
+        {upcoming.length === 0 ? (
+          <Text style={styles.body}>No changes planned. Regular timing applies.</Text>
+        ) : (
+          upcoming.map(o => (
+            <View key={o.id} style={styles.sessionRow}>
+              <View style={styles.flex}>
+                <Text style={styles.time}>{formatDayLabel(o.overrideDate, today)}</Text>
+                <Text style={styles.doctor}>{names.get(o.doctorId) ?? o.doctorName}</Text>
+                <Text style={o.overrideType === 'unavailable' ? styles.away : styles.changed}>
+                  {o.overrideType === 'unavailable'
+                    ? `Not available${o.note ? ` · ${o.note}` : ''}`
+                    : `${o.overrideType === 'additional' ? 'Extra session' : 'Changed hours'}${o.startTime && o.endTime ? ` ${formatRange(o.startTime, o.endTime)}` : ''}`}
+                </Text>
+              </View>
+            </View>
+          ))
+        )}
+      </Card>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, gap: Spacing.md },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
+  centered: { flexGrow: 1, justifyContent: 'center' },
   flex: { flex: 1 },
-  greeting: { fontSize: 22, fontWeight: '700', color: Colors.textPrimary },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: Colors.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.border, padding: Spacing.md },
-  placeName: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
-  meta: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
-  card: { backgroundColor: Colors.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.border, padding: Spacing.lg, gap: Spacing.sm },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary, marginBottom: Spacing.xs },
-  body: { fontSize: 14, color: Colors.textSecondary, lineHeight: 20 },
-  sessionRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.border },
-  time: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
+  greeting: { ...Typography.h1 },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md },
+  placeIcon: { width: 40, height: 40, borderRadius: Radius.lg, backgroundColor: Colors.primaryMuted, alignItems: 'center', justifyContent: 'center' },
+  placeName: { ...Typography.labelLg, color: Colors.textPrimary },
+  placeOn: { color: Colors.primary },
+  meta: { ...Typography.bodySm, marginTop: 2 },
+  sectionHead: { gap: 2, marginTop: Spacing.xs },
+  liveTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  sectionTitle: { ...Typography.h3 },
+  liveLoading: { alignItems: 'center', paddingVertical: Spacing.xl },
+  body: { ...Typography.bodyMd, color: Colors.textSecondary },
+  sessionRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
+  time: { ...Typography.labelLg, color: Colors.textPrimary },
   struck: { textDecorationLine: 'line-through', color: Colors.textMuted },
-  doctor: { fontSize: 14, color: Colors.textPrimary, marginTop: 2 },
-  away: { fontSize: 13, color: Colors.error, marginTop: 2 },
-  changed: { fontSize: 13, color: Colors.warningText, marginTop: 2 },
-  smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.lg, paddingHorizontal: Spacing.md, minHeight: 40 },
-  smallButtonText: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  doctor: { ...Typography.bodyMd, marginTop: 2 },
+  away: { ...Typography.bodySm, color: Colors.errorText, marginTop: 2 },
+  changed: { ...Typography.bodySm, color: Colors.warningText, marginTop: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  action: { flexGrow: 1, flexBasis: '45%', flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, backgroundColor: Colors.surface, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, padding: Spacing.md, minHeight: 52 },
-  actionText: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
-  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: Colors.surface, borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl, padding: Spacing.xl, gap: Spacing.xs },
-  sheetRow: { paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  action: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: Spacing.md,
+    minHeight: 56,
+  },
+  actionText: { ...Typography.labelLg, color: Colors.textPrimary },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: TAP_TARGET + 12, paddingVertical: Spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
 });

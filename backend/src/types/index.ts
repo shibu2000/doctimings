@@ -1,16 +1,3 @@
-export type DoctorSpecialty =
-  | 'General Medicine'
-  | 'Pediatrics'
-  | 'Dermatology'
-  | 'Orthopedics'
-  | 'Gynecology & Obs'
-  | 'Cardiology'
-  | 'General Surgery'
-  | 'Pulmonology'
-  | 'ENT'
-  | 'Ophthalmology'
-  | 'Dentistry';
-
 export type VerificationStatus = 'Verified' | 'Needs Review' | 'Pending';
 
 export type EstablishmentType =
@@ -138,48 +125,6 @@ export interface ScheduleRecord {
   tokenPolicy: string;
   maxTokens: number;
   isActive: boolean;
-}
-
-export interface ScheduleOverrideRecord {
-  id: string;
-  doctorId: string;
-  establishmentId: string;
-  date: string;
-  dayOfWeek: string;
-  overrideType: string;
-  standardShift: string;
-  newStartTime?: string;
-  newEndTime?: string;
-  publicReason: string;
-  internalNote?: string;
-  reportedBy: string;
-}
-
-export interface ReportRecord {
-  id: string;
-  doctorId?: string | null;
-  establishmentId?: string | null;
-  issueType: string;
-  issueTitle: string;
-  description: string;
-  severity: string;
-  status: string;
-  source: string;
-  reporterPhone?: string | null;
-  resolutionNotes?: string | null;
-  createdAt?: string;
-}
-
-export interface AuditLogRecord {
-  id: string;
-  timestamp: string;
-  actorId: string;
-  actorName: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-  entityName: string;
-  details: string;
 }
 
 export interface HealthTopicRecord {

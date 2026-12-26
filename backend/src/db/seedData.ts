@@ -4,9 +4,6 @@ import {
   EstablishmentRecord,
   PracticeLocationRecord,
   ScheduleRecord,
-  ScheduleOverrideRecord,
-  ReportRecord,
-  AuditLogRecord,
   HealthTopicRecord,
   HealthArticleRecord
 } from "../types/index.js";
@@ -3037,35 +3034,6 @@ export const SEED_SCHEDULES: ScheduleRecord[] = [
     "tokenPolicy": "First-come, first-served",
     "maxTokens": 20,
     "isActive": true
-  }
-];
-
-export const SEED_SCHEDULE_OVERRIDES: ScheduleOverrideRecord[] = [];
-
-export const SEED_REPORTS: ReportRecord[] = [];
-
-export const SEED_AUDIT_LOGS: AuditLogRecord[] = [
-  {
-    "id": "LOG-INIT-DOC-15",
-    "timestamp": "2026-10-03T19:55:37.601Z",
-    "actorId": "USR-OWNER-SHIBU",
-    "actorName": "Shibu Dhara (Owner)",
-    "action": "INSERT_DOCTORS_AND_SCHEDULES",
-    "entityType": "Doctors & Schedules",
-    "entityId": "DOC-ALL-15",
-    "entityName": "15 Specialist Doctors & 40 Schedules",
-    "details": "Inserted 15 verified visiting specialist doctors and 40 weekly consultation schedules across Khirpai, Ghatal, Chandrakona, Ramjibanpur, and Daspur hubs."
-  },
-  {
-    "id": "LOG-INIT-EST-26",
-    "timestamp": "2026-10-03T19:46:47.390Z",
-    "actorId": "USR-OWNER-SHIBU",
-    "actorName": "Shibu Dhara",
-    "action": "Added Establishment",
-    "entityType": "Establishment",
-    "entityId": "EST-KHP-ALL",
-    "entityName": "Khirpai-Ghatal-Chandrakona Cluster",
-    "details": "Enrolled 26 real medical establishments within 25km radius of Khirpai (PIN 721232)"
   }
 ];
 

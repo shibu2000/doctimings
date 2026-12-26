@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DocTimings Web
 
-## Getting Started
+Patient website for DocTimings: find doctors near you, see which chamber they sit at, on which days and at what time, and whether they are available today.
 
-First, run the development server:
+Built with Next.js (App Router), React 19, Tailwind CSS v4 and lucide-react.
+
+## Development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The site runs on http://localhost:3001. Browser requests to `/api/v1/*` are proxied to the backend set in `BACKEND_INTERNAL_URL` (see `.env.example`); without it they go to the production API. Set `NEXT_PUBLIC_SITE_URL` to the public site address so canonical links, Open Graph tags, `robots.txt` and `sitemap.xml` use it (on Vercel the production domain is used automatically). Set `NEXT_PUBLIC_API_URL` to the public API origin (for example `https://doctimings-api.docnear.workers.dev`) in production so analytics events go straight from the browser to the API: the API rate-limits events per visitor IP, and through the proxy every visitor shares the host's IP. The site's origin must be allowed by the API's `CORS_ORIGINS`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run dev` starts the dev server on port 3001
+- `npm run build` creates a production build
+- `npm run start` serves the production build on port 3001
+- `npm run lint` runs ESLint
 
-## Learn More
+## Structure
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app/page.tsx` search page: location, filters, results with pagination
+- `src/app/privacy/page.tsx` privacy policy
+- `src/components` UI components, including the shared `Modal`
+- `src/hooks/useSearchLocation.ts` location flow: GPS first, then the last picked town, then the default town
+- `src/lib/api.ts` API client for search, towns, doctor detail, live feed, `/meta` (specialties, cached in memory) and fire-and-forget `/events`
+- `src/lib/share.ts` share text and links for a doctor (`/?doctor=<id>` opens that doctor's details)
+- `src/lib/ui.ts` shared button, chip and field styles; `src/lib/tone.ts` status tones shared by availability and live badges
+- `src/app/robots.ts`, `src/app/sitemap.ts` metadata routes
+- `src/lib/config.ts` contact WhatsApp number, email and app store links
+- `src/app/globals.css` design tokens (`@theme`) and animations

@@ -112,7 +112,7 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
   if (!sittings.length) {
     return (
       <Dialog open onClose={onClose} title="Change availability" size="md">
-        <p className="text-sm text-slate-600">Add at least one place and weekly timing for this doctor first.</p>
+        <p className="text-sm text-muted">Add at least one place and weekly timing for this doctor first.</p>
       </Dialog>
     );
   }
@@ -153,12 +153,12 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
             aria-pressed={mode === m.value}
             className={cn(
               'rounded-xl border p-3 text-left transition-colors',
-              mode === m.value ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600' : 'border-slate-200 hover:border-slate-300'
+              mode === m.value ? 'border-primary bg-primary-tint ring-1 ring-primary' : 'border-border hover:border-border-strong'
             )}
           >
-            <m.icon className={cn('w-5 h-5 mb-1.5', mode === m.value ? 'text-teal-700' : 'text-slate-400')} />
-            <span className="block text-sm font-semibold text-slate-900">{m.label}</span>
-            <span className="hidden sm:block text-xs text-slate-500">{m.hint}</span>
+            <m.icon className={cn('w-5 h-5 mb-1.5', mode === m.value ? 'text-primary' : 'text-faint')} />
+            <span className="block text-sm font-semibold text-ink">{m.label}</span>
+            <span className="hidden sm:block text-xs text-subtle">{m.hint}</span>
           </button>
         ))}
       </div>
@@ -181,13 +181,13 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
 
           {sittings.length > 1 && (
             <fieldset>
-              <legend className="text-sm font-medium text-slate-700 mb-1.5">Where</legend>
+              <legend className="text-sm font-medium text-muted mb-1.5">Where</legend>
               <div className="space-y-1.5">
                 {sittings.map(s => (
-                  <label key={s.establishment.id} className="flex items-center gap-2.5 text-sm text-slate-700">
+                  <label key={s.establishment.id} className="flex items-center gap-2.5 text-sm text-muted">
                     <input
                       type="checkbox"
-                      className="w-4 h-4 accent-teal-700"
+                      className="w-4 h-4 accent-primary"
                       checked={places.includes(s.establishment.id)}
                       onChange={e =>
                         setPlaces(list => (e.target.checked ? [...list, s.establishment.id] : list.filter(id => id !== s.establishment.id)))
@@ -201,7 +201,7 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
           )}
 
           <fieldset>
-            <legend className="text-sm font-medium text-slate-700 mb-1.5">Reason shown to patients</legend>
+            <legend className="text-sm font-medium text-muted mb-1.5">Reason shown to patients</legend>
             <div className="flex flex-wrap gap-1.5">
               {[...AWAY_REASONS, 'Other'].map(r => (
                 <button
@@ -211,7 +211,7 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
                   aria-pressed={reason === r}
                   className={cn(
                     'h-8 px-3 rounded-full text-sm border',
-                    reason === r ? 'bg-teal-700 border-teal-700 text-white' : 'border-slate-300 text-slate-700 hover:border-teal-600'
+                    reason === r ? 'bg-primary border-primary text-white' : 'border-border-strong text-muted hover:border-primary'
                   )}
                 >
                   {r}
@@ -229,7 +229,7 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
             )}
           </fieldset>
 
-          <div className={cn('rounded-lg px-3 py-2.5 text-sm', affected.length ? 'bg-amber-50 text-amber-900' : 'bg-slate-100 text-slate-600')}>
+          <div className={cn('rounded-lg px-3 py-2.5 text-sm', affected.length ? 'bg-warning-soft text-warning-ink' : 'bg-soft text-muted')}>
             {affected.length ? (
               <>
                 <p className="font-medium">
@@ -239,7 +239,7 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
                   {affected.slice(0, 6).map(a => (
                     <li key={`${a.date}-${a.name}-${a.range}`}>
                       {formatDate(a.date, today)} · {a.range}
-                      {places.length > 1 && <span className="text-amber-800/80"> · {a.name}</span>}
+                      {places.length > 1 && <span className="text-warning-ink/80"> · {a.name}</span>}
                     </li>
                   ))}
                   {affected.length > 6 && <li>and {affected.length - 6} more</li>}
@@ -262,8 +262,8 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
             </SelectInput>
             <TextInput label="Date" type="date" min={today} value={date} onChange={e => pickDay(place, e.target.value)} />
           </div>
-          <div className="flex items-start gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-sm text-slate-700">
-            <Info className="w-4 h-4 mt-0.5 text-slate-500 shrink-0" />
+          <div className="flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-muted">
+            <Info className="w-4 h-4 mt-0.5 text-subtle shrink-0" />
             {regular.length ? (
               <span>
                 Normally on {SHORT_DAY[dayOfDate(date)]}: {regular.map(s => formatRange(s.startTime, s.endTime)).join(', ')}
@@ -276,13 +276,13 @@ export const AvailabilityDialog = ({ onClose, doctor, directory, preset }: Props
             )}
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-700 mb-1.5">{mode === 'changed' ? 'New hours' : 'Hours'}</p>
+            <p className="text-sm font-medium text-muted mb-1.5">{mode === 'changed' ? 'New hours' : 'Hours'}</p>
             <div className="flex items-center gap-2">
               <input type="time" step={300} value={startTime} onChange={e => setStartTime(e.target.value)} className={cn(inputClass, 'h-10 w-32')} aria-label="Start time" />
-              <span className="text-sm text-slate-500">to</span>
+              <span className="text-sm text-subtle">to</span>
               <input type="time" step={300} value={endTime} onChange={e => setEndTime(e.target.value)} className={cn(inputClass, 'h-10 w-32')} aria-label="End time" />
             </div>
-            {timeError && <p className="mt-1.5 text-xs font-medium text-rose-600">{timeError}</p>}
+            {timeError && <p className="mt-1.5 text-xs font-medium text-danger">{timeError}</p>}
           </div>
           <TextInput
             label="Note for patients (optional)"

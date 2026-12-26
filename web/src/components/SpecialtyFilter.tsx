@@ -1,47 +1,37 @@
 "use client";
 
 import React from "react";
+import { chip } from "@/lib/ui";
+import { specialtyLabel } from "@/lib/specialty";
+import { useI18n } from "@/i18n/client";
 
-const SPECIALTIES = [
-  "All",
-  "Dermatology",
-  "Pediatrics",
-  "General Medicine",
-  "Orthopedics",
-  "Cardiology",
-  "Gynecology",
-  "ENT",
-  "Ophthalmology",
-];
+export const ALL_SPECIALTIES = "All";
 
 interface SpecialtyFilterProps {
+  specialties: string[];
   selectedSpecialty: string;
   onSelectSpecialty: (specialty: string) => void;
 }
 
-export const SpecialtyFilter: React.FC<SpecialtyFilterProps> = ({
-  selectedSpecialty,
-  onSelectSpecialty,
-}) => {
+export const SpecialtyFilter: React.FC<SpecialtyFilterProps> = ({ specialties, selectedSpecialty, onSelectSpecialty }) => {
+  const { lang, t } = useI18n();
+  const options = [ALL_SPECIALTIES, ...specialties.filter((s) => s !== ALL_SPECIALTIES)];
+  if (selectedSpecialty !== ALL_SPECIALTIES && !options.includes(selectedSpecialty)) options.push(selectedSpecialty);
+
   return (
-    <div className="w-full overflow-x-auto no-scrollbar py-1">
-      <div className="flex items-center gap-2 min-w-max">
-        {SPECIALTIES.map((spec) => {
-          const isSelected = selectedSpecialty === spec;
-          return (
-            <button
-              key={spec}
-              onClick={() => onSelectSpecialty(spec)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                isSelected
-                  ? "bg-teal-700 text-white shadow-xs"
-                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300"
-              }`}
-            >
-              {spec === "All" ? "All Specialties" : spec}
-            </button>
-          );
-        })}
+    <div className="-mx-4 overflow-x-auto no-scrollbar px-4 py-1" role="group" aria-label={t.specialtyFilter.aria}>
+      <div className="flex items-center gap-2 w-max">
+        {options.map((spec) => (
+          <button
+            type="button"
+            key={spec}
+            onClick={() => onSelectSpecialty(spec)}
+            aria-pressed={selectedSpecialty === spec}
+            className={chip(selectedSpecialty === spec)}
+          >
+            {spec === ALL_SPECIALTIES ? t.specialtyFilter.all : specialtyLabel(spec, lang)}
+          </button>
+        ))}
       </div>
     </div>
   );

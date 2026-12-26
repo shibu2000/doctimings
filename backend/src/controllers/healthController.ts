@@ -1,8 +1,10 @@
 import type { Context } from 'hono';
-import { count, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { notFound } from '../lib/http.js';
+
+const PUBLISHED = 'Published';
 
 export const healthController = {
   systemHealth: async (c: Context) => {
@@ -47,7 +49,7 @@ export const healthController = {
     const topicId = c.req.query('topicId');
     const db = getDb();
     const [articles, topics] = await Promise.all([
-      db.select().from(schema.healthArticles),
+      db.select().from(schema.healthArticles).where(eq(schema.healthArticles.status, PUBLISHED)),
       db.select().from(schema.healthTopics)
     ]);
     const topicMap = new Map(topics.map(t => [t.id, t]));
@@ -64,7 +66,10 @@ export const healthController = {
   getArticleBySlug: async (c: Context) => {
     const slug = c.req.param('slug')!;
     const db = getDb();
-    const [article] = await db.select().from(schema.healthArticles).where(eq(schema.healthArticles.slug, slug));
+    const [article] = await db
+      .select()
+      .from(schema.healthArticles)
+      .where(and(eq(schema.healthArticles.slug, slug), eq(schema.healthArticles.status, PUBLISHED)));
     if (!article) return notFound(c, `Health article '${slug}' not found`);
     const [topic] = await db.select().from(schema.healthTopics).where(eq(schema.healthTopics.id, article.topicId));
     return c.json({ success: true, data: { ...article, topic: topic ?? null } });

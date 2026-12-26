@@ -41,6 +41,19 @@ export const Colors = {
   glowSuccess: 'rgba(22, 163, 74, 0.28)',
   glowWarning: 'rgba(217, 119, 6, 0.25)',
   backdrop: 'rgba(15, 23, 42, 0.45)',
+  shadow: '#0F172A',
+} as const;
+
+export const TAP_TARGET = 48;
+
+export const Shadow = {
+  card: {
+    shadowColor: Colors.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
 } as const;
 
 export const Spacing = {

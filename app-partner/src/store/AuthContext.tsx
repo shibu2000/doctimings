@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { PartnerAccount, PartnerUser } from '../types';
 import { api } from '../services/api';
 
-type AuthResult = { success: boolean; error?: string };
+type AuthResult = { success: boolean; error?: string; offline?: boolean };
 
 interface AuthContextType {
   user: PartnerUser | null;
@@ -41,7 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loadAccount = useCallback(async (): Promise<AuthResult> => {
     const res = await api.getAccount();
-    if (!res.success || !res.data) return { success: false, error: res.error?.message };
+    if (!res.success || !res.data) return { success: false, error: res.error?.message, offline: res.error?.code === 'NETWORK' };
     if (res.data.user.role !== 'Partner') return { success: false, error: NOT_A_PARTNER };
     setAccount(res.data);
     return { success: true };
@@ -60,11 +60,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const saved = await api.initToken();
         if (!saved) return;
         const me = await api.getMe();
-        if (me.success && me.data && me.data.role === 'Partner' && (await loadAccount()).success) {
-          setUser(me.data);
-        } else if (me.error) {
-          await logout();
+        if (me.error?.code === 'NETWORK') return;
+        if (me.success && me.data?.role === 'Partner') {
+          const loaded = await loadAccount();
+          if (loaded.success) {
+            setUser(me.data);
+            return;
+          }
+          if (loaded.offline) return;
         }
+        await logout();
       } finally {
         setIsLoading(false);
       }

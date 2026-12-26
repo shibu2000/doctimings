@@ -15,6 +15,9 @@ import {
   accessIfSignedIn,
   canEditDoctorProfile,
   canSeeDoctor,
+  canSeeEstablishment,
+  doctorForViewer,
+  establishmentForViewer,
   canManageEstablishment,
   canManageSitting,
   getAccess,
@@ -22,7 +25,9 @@ import {
   PROFILE_FIELDS_FOR_PARTNERS
 } from '../lib/access.js';
 import { ensureAffiliation, findOverlap, removeSitting, replaceSessions } from '../lib/sittings.js';
+import { liveToday, publicLive } from '../lib/live.js';
 import { datesBetween, dayOfDate, istNow } from '../lib/time.js';
+import { townOf } from '../lib/towns.js';
 
 const findDoctor = async (id: string) => {
   const [doctor] = await getDb().select().from(schema.doctors).where(eq(schema.doctors.id, id));
@@ -58,26 +63,37 @@ export const doctorController = {
       list = list.filter(d => d.affiliatedEstablishmentIds.includes(establishmentId));
     }
 
-    return c.json({ success: true, ...paginate(list, page, limit) });
+    const result = paginate(list, page, limit);
+    return c.json({ success: true, ...result, data: result.data.map(d => doctorForViewer(viewer, d)) });
   },
 
   getDoctorById: async (c: Context) => {
     const id = c.req.param('id')!;
     const db = getDb();
     const doctor = await findDoctor(id);
-    if (!doctor || !canSeeDoctor(await accessIfSignedIn(c), doctor)) return notFound(c, `Doctor ${id} was not found`);
+    const viewer = await accessIfSignedIn(c);
+    if (!doctor || !canSeeDoctor(viewer, doctor)) return notFound(c, `Doctor ${id} was not found`);
 
-    const [affiliatedEstablishments, schedules, overrides] = await Promise.all([
+    const [affiliatedEstablishments, schedules, overrides, live] = await Promise.all([
       doctor.affiliatedEstablishmentIds.length
         ? db.select().from(schema.establishments).where(inArray(schema.establishments.id, doctor.affiliatedEstablishmentIds))
         : Promise.resolve([]),
       db.select().from(schema.schedules).where(eq(schema.schedules.doctorId, id)),
-      db.select().from(schema.scheduleOverrides).where(eq(schema.scheduleOverrides.doctorId, id))
+      db.select().from(schema.scheduleOverrides).where(eq(schema.scheduleOverrides.doctorId, id)),
+      liveToday()
     ]);
+    const visibleEstablishments = affiliatedEstablishments.filter(e => canSeeEstablishment(viewer, e));
+    const visibleIds = new Set(visibleEstablishments.map(e => e.id));
 
     return c.json({
       success: true,
-      data: { ...doctor, affiliatedEstablishments, schedules, overrides: overrides.map(({ internalNote: _, ...o }) => o) }
+      data: {
+        ...doctorForViewer(viewer, doctor),
+        affiliatedEstablishments: visibleEstablishments.map(e => ({ ...establishmentForViewer(viewer, e), townId: townOf(e).id })),
+        schedules: schedules.filter(s => visibleIds.has(s.establishmentId)),
+        overrides: overrides.filter(o => visibleIds.has(o.establishmentId)).map(({ internalNote: _, ...o }) => o),
+        live: live.filter(u => u.doctorId === id && visibleIds.has(u.establishmentId)).map(publicLive)
+      }
     });
   },
 

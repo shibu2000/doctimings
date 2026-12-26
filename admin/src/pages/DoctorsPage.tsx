@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Plus, Search, Stethoscope } from 'lucide-react';
 import type { Directory } from '../lib/directory';
-import { SPECIALTIES } from '../lib/constants';
+import { useMeta } from '../lib/meta';
 import { formatDays, formatRange, groupSchedules, relativeTime } from '../lib/time';
 import { WithDirectory } from '../components/layout/WithDirectory';
 import { Badge } from '../components/ui/Badge';
@@ -15,6 +15,7 @@ type Filter = 'all' | 'review' | 'no-timing' | 'inactive';
 
 const DoctorsView = ({ directory }: { directory: Directory }) => {
   const navigate = useNavigate();
+  const { specialties } = useMeta();
   const [params, setParams] = useSearchParams();
   const term = params.get('q') ?? '';
   const specialty = params.get('specialty') ?? '';
@@ -62,7 +63,7 @@ const DoctorsView = ({ directory }: { directory: Directory }) => {
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="relative flex-1 min-w-56">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+          <Search className="absolute left-3 top-3 w-4 h-4 text-faint" />
           <input
             value={term}
             onChange={e => update('q', e.target.value)}
@@ -73,11 +74,12 @@ const DoctorsView = ({ directory }: { directory: Directory }) => {
         </div>
         <select value={specialty} onChange={e => update('specialty', e.target.value)} className={cn(inputClass, 'h-10 w-auto')} aria-label="Specialty">
           <option value="">All specialties</option>
-          {SPECIALTIES.map(s => (
+          {specialties.map(s => (
             <option key={s}>{s}</option>
           ))}
         </select>
         <Segmented
+          label="Doctor status"
           value={filter}
           onChange={v => update('filter', v === 'all' ? '' : v)}
           options={[
@@ -102,32 +104,32 @@ const DoctorsView = ({ directory }: { directory: Directory }) => {
             }
           />
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-soft">
             {list.map(d => {
               const sittings = directory.sittingsOf(d);
               return (
                 <li key={d.id}>
-                  <Link to={`/doctors/${d.id}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50">
-                    <div className="w-10 h-10 rounded-full bg-teal-50 text-teal-800 grid place-items-center text-sm font-semibold shrink-0">
+                  <Link to={`/doctors/${d.id}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-canvas">
+                    <div className="w-10 h-10 rounded-full bg-primary-tint text-primary-dark grid place-items-center text-sm font-semibold shrink-0">
                       {d.fullName.replace(/^dr\.?\s*/i, '').charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0 grid sm:grid-cols-[minmax(0,14rem)_1fr] gap-x-6 gap-y-1">
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">
+                        <p className="text-sm font-semibold text-ink truncate">
                           {d.fullName}
                           {d.verificationStatus !== 'Verified' && <Badge tone="amber" className="ml-2">Needs review</Badge>}
                           {directory.claimedDoctorIds.includes(d.id) && <Badge tone="teal" className="ml-2">Claimed</Badge>}
                         </p>
-                        <p className="text-sm text-slate-500 truncate">{d.specialty}</p>
+                        <p className="text-sm text-subtle truncate">{d.specialty}</p>
                       </div>
                       <div className="min-w-0 space-y-0.5">
                         {sittings.length === 0 && <Badge tone="amber">No place added</Badge>}
                         {sittings.map(s => {
                           const groups = groupSchedules(s.sessions.filter(x => x.isActive));
                           return (
-                            <p key={s.establishment.id} className="text-sm text-slate-700 truncate">
+                            <p key={s.establishment.id} className="text-sm text-muted truncate">
                               <span className="font-medium">{s.establishment.name}</span>
-                              <span className="text-slate-500">
+                              <span className="text-subtle">
                                 {' · '}
                                 {groups.length
                                   ? groups.map(g => `${formatDays(g.days)} ${formatRange(g.startTime, g.endTime)}`).join('; ')
@@ -138,8 +140,8 @@ const DoctorsView = ({ directory }: { directory: Directory }) => {
                         })}
                       </div>
                     </div>
-                    <span className="hidden md:block text-xs text-slate-400 w-24 text-right">Updated {relativeTime(d.updatedAt)}</span>
-                    <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+                    <span className="hidden md:block text-xs text-faint w-24 text-right">Updated {relativeTime(d.updatedAt)}</span>
+                    <ChevronRight className="w-4 h-4 text-border-strong shrink-0" />
                   </Link>
                 </li>
               );

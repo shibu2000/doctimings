@@ -11,9 +11,10 @@ import {
 } from '../validators/establishmentValidator.js';
 import { recordAudit } from '../lib/audit.js';
 import { currentUser, fail, newId, notFound, paginate, validBody, validQuery } from '../lib/http.js';
-import { accessIfSignedIn, canManageEstablishment, canSeeDoctor, getAccess } from '../lib/access.js';
+import { accessIfSignedIn, canManageEstablishment, canSeeDoctor, canSeeEstablishment, doctorForViewer, establishmentForViewer, getAccess } from '../lib/access.js';
+import { withPlan } from '../lib/plans.js';
 
-const PLATFORM_ONLY_FIELDS = ['verificationStatus', 'accountStatus', 'isActive'];
+const PLATFORM_ONLY_FIELDS = ['verificationStatus', 'accountStatus', 'isActive', 'plan', 'planExpiresAt'];
 
 const guard = async (c: Context, establishmentId: string) =>
   canManageEstablishment(await getAccess(c), establishmentId)
@@ -44,7 +45,7 @@ export const establishmentController = {
     ]);
 
     const viewer = await accessIfSignedIn(c);
-    let list = establishments.filter(e => e.isActive || (viewer && canManageEstablishment(viewer, e.id)));
+    let list = establishments.filter(e => canSeeEstablishment(viewer, e));
     const term = (search || '').toLowerCase().trim();
     if (term) {
       list = list.filter(e =>
@@ -63,7 +64,7 @@ export const establishmentController = {
 
     const page$ = paginate(list, page, limit);
     const data = page$.data.map(e => ({
-      ...e,
+      ...establishmentForViewer(viewer, e),
       practiceLocations: locations.filter(l => l.establishmentId === e.id),
       doctorCount: doctors.filter(d => d.ids.includes(e.id)).length
     }));
@@ -76,7 +77,7 @@ export const establishmentController = {
     const db = getDb();
     const establishment = await findEstablishment(id);
     const viewer = await accessIfSignedIn(c);
-    if (!establishment || (!establishment.isActive && !(viewer && canManageEstablishment(viewer, id)))) {
+    if (!establishment || !canSeeEstablishment(viewer, establishment)) {
       return notFound(c, `Establishment ${id} was not found`);
     }
 
@@ -86,10 +87,15 @@ export const establishmentController = {
       db.select().from(schema.schedules).where(eq(schema.schedules.establishmentId, id))
     ]);
     const doctors = allDoctors.filter(d => d.affiliatedEstablishmentIds.includes(id) && canSeeDoctor(viewer, d));
+    const visibleDoctorIds = new Set(doctors.map(d => d.id));
+    const manager = Boolean(viewer && canManageEstablishment(viewer, id));
+    const visibleSchedules = schedules.filter(
+      s => visibleDoctorIds.has(s.doctorId) && (s.isActive || manager || viewer?.doctorId === s.doctorId)
+    );
 
     return c.json({
       success: true,
-      data: { ...establishment, doctorCount: doctors.length, practiceLocations, doctors, schedules }
+      data: { ...establishmentForViewer(viewer, establishment), doctorCount: doctors.length, practiceLocations, doctors: doctors.map(d => doctorForViewer(viewer, d)), schedules: visibleSchedules }
     });
   },
 
@@ -112,7 +118,7 @@ export const establishmentController = {
       details: `${establishment.type}, ${establishment.district} ${establishment.pinCode}`
     });
 
-    return c.json({ success: true, data: { ...establishment, practiceLocations: [location], doctorCount: 0 } }, 201);
+    return c.json({ success: true, data: { ...withPlan(establishment), practiceLocations: [location], doctorCount: 0 } }, 201);
   },
 
   updateEstablishment: async (c: Context) => {
@@ -141,7 +147,7 @@ export const establishmentController = {
       details: fields.length ? `Changed: ${fields.join(', ')}` : 'Marked as checked'
     });
 
-    return c.json({ success: true, data: establishment });
+    return c.json({ success: true, data: withPlan(establishment) });
   },
 
   deleteEstablishment: async (c: Context) => {
@@ -172,6 +178,10 @@ export const establishmentController = {
 
   getPracticeLocations: async (c: Context) => {
     const establishmentId = c.req.param('id')!;
+    const establishment = await findEstablishment(establishmentId);
+    if (!establishment || !canSeeEstablishment(await accessIfSignedIn(c), establishment)) {
+      return notFound(c, `Establishment ${establishmentId} was not found`);
+    }
     const locations = await getDb()
       .select()
       .from(schema.practiceLocations)

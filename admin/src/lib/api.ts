@@ -4,7 +4,13 @@ import type {
   DoctorAccess,
   DoctorClaim,
   Member,
+  Meta,
+  PlatformStats,
+  EstablishmentStats,
+  StatDays,
   Invitation,
+  Live,
+  LiveStatus,
   Doctor,
   Establishment,
   Override,
@@ -111,9 +117,18 @@ export interface DoctorInput {
 
 export type EstablishmentInput = Omit<
   Establishment,
-  'id' | 'createdAt' | 'updatedAt' | 'accountStatus' | 'verificationStatus' | 'isActive'
+  'id' | 'createdAt' | 'updatedAt' | 'accountStatus' | 'verificationStatus' | 'isActive' | 'plan' | 'planExpiresAt' | 'activePlan' | 'features'
 > &
-  Partial<Pick<Establishment, 'verificationStatus' | 'isActive'>>;
+  Partial<Pick<Establishment, 'verificationStatus' | 'isActive' | 'plan' | 'planExpiresAt'>>;
+
+export interface LiveInput {
+  status?: LiveStatus;
+  expectedAt?: string;
+  currentToken?: number | null;
+  advanceToken?: true;
+  tokensFull?: boolean;
+  note?: string;
+}
 
 export interface OverrideInput {
   doctorId: string;
@@ -131,6 +146,10 @@ export const api = {
   me: () => data(request<Envelope<User>>('GET', '/auth/me')),
 
   snapshot: () => data(request<Envelope<Snapshot>>('GET', '/admin/snapshot')),
+  meta: () => data(request<Envelope<Meta>>('GET', '/meta')),
+  platformStats: (days: StatDays) => data(request<Envelope<PlatformStats>>('GET', `/admin/stats?days=${days}`)),
+  establishmentStats: (id: string, days: StatDays) =>
+    data(request<Envelope<EstablishmentStats>>('GET', `/establishments/${id}/stats?days=${days}`)),
 
   createDoctor: (input: DoctorInput & { sittings: { establishmentId: string; sessions: Session[] }[] }) =>
     data(request<Envelope<Doctor>>('POST', '/doctors', input)),
@@ -142,6 +161,10 @@ export const api = {
     request('DELETE', `/doctors/${doctorId}/sittings/${establishmentId}`),
   markAway: (doctorId: string, input: { from: string; to: string; establishmentIds: string[]; reason: string }) =>
     data(request<Envelope<Override[]>>('POST', `/doctors/${doctorId}/leave`, input)),
+
+  updateLive: (doctorId: string, establishmentId: string, input: LiveInput) =>
+    data(request<Envelope<Live>>('PATCH', `/live/${doctorId}/${establishmentId}`, input)),
+  clearLive: (doctorId: string, establishmentId: string) => request('DELETE', `/live/${doctorId}/${establishmentId}`),
 
   createOverride: (input: OverrideInput) => data(request<Envelope<Override>>('POST', '/schedules/overrides', input)),
   deleteOverride: (id: string) => request('DELETE', `/schedules/overrides/${id}`),

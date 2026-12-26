@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { PLANS } from '../lib/plans.js';
+import { dateString } from './scheduleValidator.js';
 
 export const ESTABLISHMENT_TYPES = [
   'Pharmacy',
@@ -16,7 +18,7 @@ export const accountStatusEnum = z.enum(['Platform Managed', 'Invitation Pending
 
 const establishmentFields = {
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(150),
-  type: establishmentTypeEnum.default('Pharmacy'),
+  type: establishmentTypeEnum.default('Doctor Chamber'),
   district: z.string().trim().min(2, 'District is required').max(100),
   subDistrict: z.string().trim().max(100).default(''),
   address: z.string().trim().min(3, 'Address is required'),
@@ -28,7 +30,9 @@ const establishmentFields = {
   longitude: z.number().min(-180).max(180),
   verificationStatus: z.enum(['Verified', 'Needs Review', 'Pending']).default('Verified'),
   accountStatus: accountStatusEnum.default('Platform Managed'),
-  isActive: z.boolean().default(true)
+  isActive: z.boolean().default(true),
+  plan: z.enum(PLANS).optional(),
+  planExpiresAt: dateString.nullable().optional()
 };
 
 export const createEstablishmentSchema = z.object(establishmentFields);

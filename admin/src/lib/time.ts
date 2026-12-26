@@ -71,6 +71,36 @@ export const addDays = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
+export const addMonths = (iso: string, months: number) => {
+  const date = utcDate(iso);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.toISOString().slice(0, 10);
+};
+
+export const daysBetween = (from: string, to: string) => Math.round((utcDate(to).getTime() - utcDate(from).getTime()) / 86400000);
+
+export const addMinutesToTime = (time: string, minutes: number) => {
+  const total = Math.min(toMinutes(time) + minutes, 23 * 60 + 59);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+export const minutesToTime = (minutes: number) => addMinutesToTime('00:00', minutes);
+
+export const formatShortDate = (iso: string) =>
+  utcDate(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+export const minutesAgo = (timestamp: string) => {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h${minutes % 60 ? ` ${minutes % 60}m` : ''} ago`;
+};
+
 export const dayOfDate = (iso: string): Day => DAYS[(utcDate(iso).getUTCDay() + 6) % 7];
 
 export const formatDate = (iso: string, today?: string) => {
@@ -105,3 +135,9 @@ export const relativeTime = (timestamp: string | null) => {
 };
 
 export const daysSince = (timestamp: string) => Math.floor((Date.now() - new Date(timestamp).getTime()) / 86400000);
+
+export const formatDayMonth = (iso: string) =>
+  utcDate(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+export const formatTimestampDate = (timestamp: string, month: 'short' | 'long' = 'short') =>
+  new Date(timestamp).toLocaleDateString('en-IN', { day: 'numeric', month, timeZone: 'Asia/Kolkata' });

@@ -1,25 +1,31 @@
 # DocTimings
 
-> **Real-time Doctor Chamber Timings, Verified Clinic Schedules & Queue Intelligence**
+> **Doctor chamber timings, live arrival status and token updates for local clinics**
 
-DocTimings is a full-stack, cross-platform healthcare timing platform designed to solve outpatient queue uncertainty and reduce patient travel friction across West Bengal. Starting in Paschim Medinipur, the platform connects patients with verified specialist visiting hours, chamber locations, and live operational updates.
+DocTimings tells patients which doctor sits where, on which days and hours, and whether they are actually in the chamber right now. It starts in Paschim Medinipur, West Bengal, where most specialists visit several pharmacies, clinics and nursing homes on different days and schedules travel by word of mouth.
+
+---
+
+## Business Model
+
+* **Patients:** always free. Search order is by distance and relevance only, never paid.
+* **Clinics:** a free basic listing for every establishment.
+* **Partner plan:** a paid monthly plan per establishment that unlocks live status (arrived, running late, now serving token, tokens full). Admins switch plans and set expiry dates in the admin panel; payment is collected manually by UPI or invoice.
 
 ---
 
 ## System Architecture
 
-DocTimings is organized as a unified monorepo encompassing the core backend API, web portals, and native mobile applications:
-
 ```
 doctimings/
-├── backend/            # Express & TypeScript REST API, Neon PostgreSQL, Auth & Access
-├── web/                # Next.js (React 19) patient discovery web application
-├── admin/              # Vite & React streamlined operations cockpit for Super Admin
-├── app/                # Expo React Native patient application (English & Bengali)
-├── app-partner/        # Expo React Native operational portal for clinic owners, staff & doctors
-├── admin-design/       # UI/UX design specifications and assets for admin
-├── app-design/         # Design system tokens and screens for patient app
-└── app-partner-design/ # Workflow designs for partner portal
+├── backend/            # Hono + TypeScript API on Cloudflare Workers, Drizzle ORM, Neon Postgres
+├── web/                # Next.js 16 patient website
+├── admin/              # Vite + React operations panel for the DocTimings team
+├── app/                # Expo patient app (English & Bengali)
+├── app-partner/        # Expo app for clinic owners, counter staff and claimed doctors
+├── admin-design/       # Original admin design prototypes
+├── app-design/         # Original patient app design prototypes
+└── app-partner-design/ # Original partner app design prototypes
 ```
 
 ---
@@ -27,157 +33,94 @@ doctimings/
 ## Applications & Features
 
 ### 1. Backend API (`backend/`)
-* **Stack**: Node.js, Express, TypeScript, Neon PostgreSQL (Serverless Postgres), Vitest.
-* **Security & Access**:
-  * Role-Based Access Control (`Super Admin`, `Operations Admin`, `Partner`, `Doctor`, `Staff`, `Patient`).
-  * One-time 10-character cryptographically secure activation codes for facility handover.
-  * Public claim request verification workflow for registered doctors.
-  * Immediate token invalidation on password change or account suspension.
-* **Testing**: 72 automated test suites covering security, platform routes, sitting calculations, and regression safety.
+* **Stack:** Hono 4, TypeScript, Drizzle ORM, Neon Postgres (neon-http on Workers, postgres-js or PGlite on Node), Zod, Vitest.
+* **Access:** roles `Super Admin`, `Operations Admin`, `District Lead`, `Verifier`, `Staff` (platform), `Partner` (clinic owners, counter staff, claimed doctors) and `Patient`.
+* **Handover:** one-time 10-character access codes for clinics and doctors; public doctor profile claims reviewed by admins.
+* **Sessions:** JWT bearer tokens, cut off immediately on password, role or status change, suspension, or removal from a clinic.
+* **Schedules:** weekly sessions per doctor per establishment, plus dated changes (not available, changed hours, extra session).
+* **Live status:** same-day arrival, delay, token and tokens-full updates per doctor per establishment, gated by the Partner plan.
+* **Privacy:** doctors' personal phone and email are never returned publicly; hidden or under-review doctors and closed establishments are filtered from every public endpoint.
 
-### 2. Patient Web App (`web/`)
-* **Stack**: Next.js 16, React 19, Tailwind CSS, Lucide Icons.
-* **Features**:
-  * Zero-nesting compact doctor cards with prominent doctor typography and quick day tags.
-  * Real-time search across doctors, specialties, and clinics.
-  * Subdivision and hub selector with dynamic distance-based sorting.
+### 2. Patient Website (`web/`)
+* Search by doctor, specialty or clinic, sorted by distance from GPS or a chosen town.
+* Today's availability per doctor, weekly timings, directions and click-to-call the clinic.
+* Live status on cards and doctor details, refreshed every minute.
 
-### 3. Admin Operations Cockpit (`admin/`)
-* **Stack**: Vite, React 19, Tailwind CSS.
-* **Features**:
-  * Daily operational cockpit (`TodayPage.tsx`) displaying all visiting doctors for the day.
-  * Generation of one-time onboarding codes for clinics and doctors.
-  * Review and approval queue for doctor profile claims and clinic roster additions.
+### 3. Admin Panel (`admin/`)
+* Today view of every session, with changes, live status and quick actions.
+* Doctors, establishments, rooms and weekly timings; dated changes and leave.
+* Access codes, profile claims, community reports, team and audit log.
+* Partner plan management and expiring-plan billing list.
 
-### 4. Patient Mobile App (`app/`)
-* **Stack**: React Native, Expo Router, TypeScript.
-* **Features**:
-  * Multilingual localization (English & Bengali / বাংলা).
-  * Geolocation-based nearby doctor and clinic search (`expo-location`).
-  * Offline-capable browsing of schedules and emergency contact numbers.
+### 4. Patient App (`app/`)
+* English and Bengali, GPS-first location with town fallback, search, doctor profiles and visit planning.
 
-### 5. Partner Mobile App (`app-partner/`)
-* **Stack**: React Native, Expo Router, TypeScript.
-* **Features**:
-  * **Today Cockpit**: Single-tap actions to broadcast emergency doctor leaves or delays (+15m, +30m, +45m, +1h).
-  * **Roster Management**: Add and manage affiliated doctors and consultation fees.
-  * **Counter Team**: Owner capability to generate single-use staff invite codes with native WhatsApp sharing.
-  * **Claimed Doctor Mode**: Dedicated interface when an independent doctor logs in to manage their personal visiting schedule.
+### 5. Partner App (`app-partner/`)
+* Live panel: arrived, running late, next token, tokens full, left.
+* Weekly timings, dated changes, rooms, doctor roster and "check your details".
+* Owners invite counter staff with one-time codes shared over WhatsApp or SMS.
+* Claimed doctors manage their own sessions across all their chambers.
 
 ---
 
-## Verified Regional Healthcare Dataset
+## Data
 
-The database contains 100% verified real healthcare data across 7 primary hubs in Paschim Medinipur:
-
-| Hub | Establishments | Doctors | Focus Facilities |
-| :--- | :---: | :---: | :--- |
-| **Medinipur Town** | 6 | 9 | Kathamala, Peerless Chambers, Dristilok Hospital, KG Advanced Medicare |
-| **Kharagpur** | 4 | 8 | GB Wellness (Malancha), Dolphin Clinic (Inda), Spandan Hospital, Kharagpur SDH |
-| **Ghatal** | 9 | 14 | Ghatal SDH, Jeevan Deep, Save Life, G.F.C. Hospital, Apollo Clinic |
-| **Khirpai** | 7 | 6 | Khirpai Rural Hospital, Roy Pharmacy, Ghoshal Pharmacy, MedPlus |
-| **Chandrakona Town** | 6 | 5 | Chandrakona RH, Dishari Nursing Home, Mother Nursing Home |
-| **Daspur (I & II)** | 3 | 3 | Daspur Rural Hospital, Sonakhali Rural Hospital, Seva Clinic |
-| **Ramjibanpur** | 3 | 2 | Ramjibanpur PHC, Ramjibanpur Medical, Laxminarayan Pharmacy |
-
-* All doctors have verified West Bengal Medical Council (**WBMC**) registration numbers.
-* All facilities include verified GPS coordinates, physical street addresses, and local contact numbers.
+The database is seeded with doctors and establishments across Paschim Medinipur hubs including Medinipur Town, Kharagpur, Ghatal, Khirpai, Chandrakona, Daspur and Ramjibanpur. The listings were compiled from public sources such as Google Search and Google Maps and are being confirmed with clinics through the Partner app; patients are asked to call and confirm before travelling.
 
 ---
 
-## Quick Start & Local Development
+## Local Development
 
-### 1. Prerequisites
-* Node.js 18+ (Node 20+ recommended)
-* npm or pnpm
-* PostgreSQL database (or free [Neon Serverless Postgres](https://neon.tech))
+### Prerequisites
+* Node.js 20+
+* npm
 
-### 2. Clone the Repository
+### Environment
 ```bash
-git clone https://github.com/shibu2000/doctimings.git
-cd doctimings
-```
-
-### 3. Environment Configuration
-Copy `.env.example` templates in each project directory:
-
-```bash
-# Root template overview
-cp .env.example .env
-
-# Backend configuration
 cp backend/.env.example backend/.env
-
-# Web configuration
 cp web/.env.example web/.env.local
-
-# Admin configuration
 cp admin/.env.example admin/.env.development
 ```
 
-### 4. Install Dependencies & Run
+> `backend/.env` may point at the production database. Use `npm run dev:local`, which runs against a local PGlite database in `backend/.local-db`, unless you intend to work against that database.
 
-#### Backend API (Port 4000):
+### Run
 ```bash
-cd backend
-npm install
-npm run dev
-```
-
-#### Web Application (Port 3000 / 3001):
-```bash
-cd web
-npm install
-npm run dev
-```
-
-#### Admin Cockpit (Port 5173):
-```bash
-cd admin
-npm install
-npm run dev
-```
-
-#### Mobile Apps (Patient & Partner):
-```bash
-# Patient app
-cd app
-npm install
-npx expo start
-
-# Partner app
-cd app-partner
-npm install
-npx expo start
+cd backend && npm install && npm run dev:local
+cd web && npm install && npm run dev
+cd admin && npm install && npm run dev
+cd app && npm install && npx expo start
+cd app-partner && npm install && npx expo start
 ```
 
 ---
 
-## Testing & Quality Assurance
+## Testing
 
-Run the comprehensive backend test suite:
 ```bash
 cd backend
 npm test
 ```
-* **72 passing tests** across 9 test suites:
-  * Authentication & Session Safety (`auth.test.ts`)
-  * Establishment Access & Single-Use Codes (`access.test.ts`)
-  * Roster Management & Doctor Verification (`doctors.test.ts`)
-  * Weekly Sittings & Shift Formatting (`sittings.test.ts`)
-  * Platform Security & Rate Limiting (`security.test.ts`)
-  * Security Regression & Permission Enforcements (`audit-regressions.test.ts`)
+
+The suite runs every request in-process against an in-memory PGlite database with migrations and seed data applied, so it never touches a real database. It covers authentication and session safety, clinic and doctor handover, claims, sittings and dated changes, public visibility and contact privacy, validation, live status and plans, search and towns.
 
 ---
 
-## Production Deployment
+## Database Migrations
 
-* **Backend & Web**: Configured for deployment on Vercel or cloud compute environments.
-* **Android Distribution**: Configured for production builds (`.apk` and `.aab`) via EAS Build for direct distribution and the **Indus Appstore**.
+Migrations live in `backend/src/db/migrations` and are applied automatically to local and test databases. Apply new migrations to production before deploying a backend that depends on them.
+
+---
+
+## Deployment
+
+* **API:** Cloudflare Workers via `npm run deploy` in `backend/` (worker `doctimings-api`); secrets `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS`.
+* **Website and admin:** Vercel projects `doctimings` and `doctimings-admin`.
+* **Android:** EAS Build profiles for APK and AAB, distributed through the Indus Appstore.
 
 ---
 
 ## Author & Maintainer
 
-* **Author**: Shibu Dhara ([@shibu2000](https://github.com/shibu2000))
-* **Organization**: DocTimings
+* **Author:** Shibu Dhara ([@shibu2000](https://github.com/shibu2000))
+* **Organization:** DocTimings

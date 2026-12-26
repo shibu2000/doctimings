@@ -41,7 +41,7 @@ export interface ApiDoctor {
   specialty: string;
   qualifications: string;
   experienceYears: number;
-  primaryPhone: string;
+  primaryPhone?: string;
   registrationNumber: string;
   council: string;
   languages: string[];

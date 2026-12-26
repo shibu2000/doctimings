@@ -30,24 +30,24 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen grid place-items-center bg-slate-50 px-4">
+    <div className="min-h-screen grid place-items-center bg-canvas px-4">
       <div className="w-full max-w-sm">
         <div className="flex items-center gap-3 mb-8 justify-center">
           <BrandLogo size={44} />
           <div>
-            <p className="text-lg font-semibold text-slate-900">DocTimings</p>
-            <p className="text-sm text-slate-500">Admin panel</p>
+            <p className="text-lg font-semibold text-ink">DocTimings</p>
+            <p className="text-sm text-subtle">Admin panel</p>
           </div>
         </div>
-        <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-          <h1 className="text-lg font-semibold text-slate-900">Sign in</h1>
+        <form onSubmit={submit} className="bg-surface rounded-2xl border border-border shadow-sm p-6 space-y-4">
+          <h1 className="text-lg font-semibold text-ink">Sign in</h1>
           <TextInput label="Email" type="email" autoComplete="username" required autoFocus value={email} onChange={e => setEmail(e.target.value)} />
           <TextInput label="Password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
-          {error && <p className="text-sm text-rose-700 bg-rose-50 rounded-lg px-3 py-2">{error}</p>}
+          {error && <p className="text-sm text-danger bg-danger-soft rounded-lg px-3 py-2">{error}</p>}
           <Button type="submit" size="lg" className="w-full" loading={busy}>
             Sign in
           </Button>
-          <p className="text-xs text-slate-500 text-center">Forgot your password? Ask the super admin to reset it from Team.</p>
+          <p className="text-xs text-subtle text-center">Forgot your password? Ask the super admin to reset it from Team.</p>
         </form>
       </div>
     </div>

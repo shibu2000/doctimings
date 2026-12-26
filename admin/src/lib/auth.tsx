@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, onUnauthorized, sessionStore } from './api';
-import { STAFF_ROLES } from './constants';
+import { isAdminRole, isPanelRole } from './roles';
 import type { User } from './types';
 
 interface AuthState {
@@ -14,8 +14,6 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null);
-
-const canUsePanel = (user: User) => (STAFF_ROLES as readonly string[]).includes(user.role);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const client = useQueryClient();
@@ -36,7 +34,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     api
       .me()
       .then(fresh => {
-        if (!canUsePanel(fresh) || fresh.status !== 'Active') return signOut();
+        if (!isPanelRole(fresh.role) || fresh.status !== 'Active') return signOut();
         sessionStore.write({ token: stored.token, user: fresh });
         setUser(fresh);
       })
@@ -46,7 +44,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const session = await api.login(email, password);
-    if (!canUsePanel(session.user)) {
+    if (!isPanelRole(session.user.role)) {
       throw new Error('This account does not have access to the admin panel.');
     }
     sessionStore.write(session);
@@ -60,7 +58,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       signIn,
       signOut,
       isSuperAdmin: user?.role === 'Super Admin',
-      isAdmin: Boolean(user && user.role !== 'Staff' && user.role !== 'Patient')
+      isAdmin: Boolean(user && isAdminRole(user.role))
     }),
     [user, checking, signIn, signOut]
   );

@@ -30,8 +30,8 @@ const ReportCard = ({ report }: { report: Report }) => {
     <li className="px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900">{report.issueTitle}</p>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm font-semibold text-ink">{report.issueTitle}</p>
+          <p className="text-sm text-subtle">
             {REPORT_TYPES[report.issueType] ?? report.issueType} · {relativeTime(report.createdAt)} · {report.source}
           </p>
         </div>
@@ -39,26 +39,26 @@ const ReportCard = ({ report }: { report: Report }) => {
         {report.status === 'resolved' && <Badge tone="green">Fixed</Badge>}
         {report.status === 'rejected' && <Badge>Dismissed</Badge>}
       </div>
-      <p className="mt-2 text-sm text-slate-700 whitespace-pre-line">{report.description}</p>
+      <p className="mt-2 text-sm text-muted whitespace-pre-line">{report.description}</p>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {report.doctorId && report.doctorName && (
-          <Link to={`/doctors/${report.doctorId}`} className="font-medium text-teal-700 hover:underline">
+          <Link to={`/doctors/${report.doctorId}`} className="font-medium text-primary hover:underline">
             {report.doctorName}
           </Link>
         )}
         {report.establishmentId && report.establishmentName && (
-          <Link to={`/establishments/${report.establishmentId}`} className="font-medium text-teal-700 hover:underline">
+          <Link to={`/establishments/${report.establishmentId}`} className="font-medium text-primary hover:underline">
             {report.establishmentName}
           </Link>
         )}
         {report.reporterPhone && (
-          <a href={`tel:${report.reporterPhone}`} className="inline-flex items-center gap-1 text-slate-600 hover:text-teal-700">
+          <a href={`tel:${report.reporterPhone}`} className="inline-flex items-center gap-1 text-muted hover:text-primary">
             <Phone className="w-3.5 h-3.5" />
             {report.reporterPhone}
           </a>
         )}
       </div>
-      {report.resolutionNotes && <p className="mt-2 text-sm text-slate-500">Note: {report.resolutionNotes}</p>}
+      {report.resolutionNotes && <p className="mt-2 text-sm text-subtle">Note: {report.resolutionNotes}</p>}
       {report.status === 'pending' &&
         (resolving ? (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -95,6 +95,7 @@ export const ReportsPage = () => {
       <PageHeader title="Reports & claims" subtitle="Problems patients reported, and doctors asking to manage their own profile." />
       <div className="mb-4">
         <Segmented
+          label="Report filter"
           value={tab}
           onChange={setTab}
           options={[
@@ -117,7 +118,7 @@ export const ReportsPage = () => {
           {query.data.data.length === 0 ? (
             <EmptyState icon={<MessageSquareWarning className="w-10 h-10" />} title={tab === 'pending' ? 'Nothing to check' : 'No reports here yet'} />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-soft">
               {query.data.data.map(r => (
                 <ReportCard key={r.id} report={r} />
               ))}

@@ -6,6 +6,7 @@ import * as schema from '../db/schema.js';
 import { signToken } from '../middleware/auth.js';
 import { recordAudit } from '../lib/audit.js';
 import { getAccess, isOwnerOf } from '../lib/access.js';
+import { withPlan } from '../lib/plans.js';
 import { badRequest, currentUser, fail, newId, notFound, validBody } from '../lib/http.js';
 import { generateCode, hashCode, inviteExpiry } from '../lib/invites.js';
 import type {
@@ -31,6 +32,9 @@ const openInvitations = (filter: ReturnType<typeof eq>) =>
     .from(schema.invitations)
     .where(and(filter, isNull(schema.invitations.usedAt), isNull(schema.invitations.revokedAt), gt(schema.invitations.expiresAt, new Date())))
     .orderBy(desc(schema.invitations.createdAt));
+
+const revokeSessions = (userId: string) =>
+  getDb().update(schema.users).set({ tokensValidAfter: new Date() }).where(eq(schema.users.id, userId));
 
 const publicInvitation = ({ codeHash: _, ...invitation }: Invitation) => invitation;
 
@@ -141,7 +145,7 @@ export const accessController = {
     if (member.role === 'Owner' && !access.platform) return forbidden(c, 'Only DocTimings can remove an owner');
 
     await db.delete(schema.establishmentMembers).where(eq(schema.establishmentMembers.id, memberId));
-    await db.update(schema.users).set({ updatedAt: new Date() }).where(eq(schema.users.id, member.userId));
+    await revokeSessions(member.userId);
     await revokeInvitesCreatedBy(member.userId, establishmentId);
     await refreshAccountStatus(establishmentId);
     await recordAudit(db, access.user, {
@@ -211,7 +215,7 @@ export const accessController = {
     const [link] = await db.select().from(schema.doctorLinks).where(eq(schema.doctorLinks.doctorId, doctorId));
     if (!link) return notFound(c, 'This profile has no account');
     await db.delete(schema.doctorLinks).where(eq(schema.doctorLinks.id, link.id));
-    await db.update(schema.users).set({ updatedAt: new Date() }).where(eq(schema.users.id, link.userId));
+    await revokeSessions(link.userId);
     await recordAudit(db, currentUser(c), { action: 'Removed doctor account', entityType: 'Doctor', entityId: doctorId, entityName: doctorId });
     return c.json({ success: true, message: 'Account removed from profile' });
   },
@@ -345,8 +349,8 @@ export const accessController = {
       success: true,
       data: {
         user: { id: access.user.sub, name: access.user.name, email: access.user.email, role: access.user.role },
-        establishments: establishments.map(e => ({ ...e, memberRole: access.memberships.get(e.id) })),
-        doctor: doctor[0] ? { ...doctor[0], establishments: doctorPlaces } : null
+        establishments: establishments.map(e => ({ ...withPlan(e), memberRole: access.memberships.get(e.id) })),
+        doctor: doctor[0] ? { ...doctor[0], establishments: doctorPlaces.map(withPlan) } : null
       }
     });
   },
@@ -361,7 +365,7 @@ export const accessController = {
     }
     await db
       .update(schema.users)
-      .set({ passwordHash: await bcrypt.hash(newPassword, 10), updatedAt: new Date() })
+      .set({ passwordHash: await bcrypt.hash(newPassword, 10), tokensValidAfter: new Date(), updatedAt: new Date() })
       .where(eq(schema.users.id, user.id));
     const token = signToken({ sub: user.id, email: user.email, name: user.name, role: user.role as UserRole });
     await recordAudit(db, session, { action: 'Changed password', entityType: 'User', entityId: user.id, entityName: user.name });

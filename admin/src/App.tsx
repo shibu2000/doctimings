@@ -1,5 +1,5 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { useAuth } from './lib/auth';
 import { AppShell } from './components/layout/AppShell';
 import { Loading } from './components/ui/Layout';
@@ -22,10 +22,17 @@ const TITLES: [RegExp, string][] = [
   [/^\/establishments\/new/, 'Add establishment'],
   [/^\/establishments\/.+/, 'Establishment'],
   [/^\/establishments/, 'Establishments'],
+  [/^\/insights/, 'Insights'],
+  [/^\/import/, 'Bulk import'],
   [/^\/reports/, 'Reports'],
   [/^\/team/, 'Team & activity'],
   [/^\/$/, 'Today']
 ];
+
+const InsightsPage = lazy(() => import('./pages/InsightsPage').then(m => ({ default: m.InsightsPage })));
+const ImportPage = lazy(() => import('./pages/ImportPage').then(m => ({ default: m.ImportPage })));
+
+const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Loading />}>{children}</Suspense>;
 
 const RequireAuth = () => {
   const { user, checking } = useAuth();
@@ -33,6 +40,11 @@ const RequireAuth = () => {
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (checking) return <Loading label="Checking your session…" />;
   return <AppShell />;
+};
+
+const RequireAdmin = () => {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <Outlet /> : <Navigate to="/" replace />;
 };
 
 export const App = () => {
@@ -54,8 +66,12 @@ export const App = () => {
         <Route path="establishments" element={<EstablishmentsPage />} />
         <Route path="establishments/new" element={<EstablishmentNewPage />} />
         <Route path="establishments/:id" element={<EstablishmentPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="team" element={<TeamPage />} />
+        <Route path="insights" element={<Lazy><InsightsPage /></Lazy>} />
+        <Route element={<RequireAdmin />}>
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="team" element={<TeamPage />} />
+          <Route path="import" element={<Lazy><ImportPage /></Lazy>} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

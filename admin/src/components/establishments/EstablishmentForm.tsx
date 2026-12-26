@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronDown, LocateFixed, MapPin } from 'lucide-react';
 import type { EstablishmentInput } from '../../lib/api';
-import { ESTABLISHMENT_TYPES, WEST_BENGAL_DISTRICTS } from '../../lib/constants';
+import { WEST_BENGAL_DISTRICTS } from '../../lib/constants';
+import { useMeta } from '../../lib/meta';
 import { formatCoordinates, isShortMapsLink, mapsUrl, parseCoordinates } from '../../lib/geo';
 import type { Establishment } from '../../lib/types';
 import { Button } from '../ui/Button';
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export const EstablishmentForm = ({ formId, initial, defaults, onSubmit }: Props) => {
+  const { establishmentTypes } = useMeta();
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState(initial?.type ?? 'Pharmacy');
   const [phone, setPhone] = useState(initial?.phone ?? '');
@@ -87,7 +89,7 @@ export const EstablishmentForm = ({ formId, initial, defaults, onSubmit }: Props
       <div className="grid sm:grid-cols-[1fr_12rem] gap-3">
         <TextInput label="Name" required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Maa Tara Medical Store" error={visible('name')} />
         <SelectInput label="Type" value={type} onChange={e => setType(e.target.value)}>
-          {ESTABLISHMENT_TYPES.map(t => (
+          {(establishmentTypes.includes(type) ? establishmentTypes : [type, ...establishmentTypes]).map(t => (
             <option key={t}>{t}</option>
           ))}
         </SelectInput>
@@ -117,7 +119,7 @@ export const EstablishmentForm = ({ formId, initial, defaults, onSubmit }: Props
           error={visible('location') || locateError}
           hint={
             coords ? (
-              <a href={mapsUrl(coords.latitude, coords.longitude)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-teal-700 font-medium hover:underline">
+              <a href={mapsUrl(coords.latitude, coords.longitude)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary font-medium hover:underline">
                 <MapPin className="w-3.5 h-3.5" />
                 {formatCoordinates(coords.latitude, coords.longitude)} · check on map
               </a>
@@ -131,7 +133,7 @@ export const EstablishmentForm = ({ formId, initial, defaults, onSubmit }: Props
         </Button>
       </div>
 
-      <button type="button" onClick={() => setShowMore(v => !v)} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
+      <button type="button" onClick={() => setShowMore(v => !v)} className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink">
         <ChevronDown className={`w-4 h-4 transition-transform ${showMore ? 'rotate-180' : ''}`} />
         Owner and licence (optional)
       </button>

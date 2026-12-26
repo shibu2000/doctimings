@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { api } from './api';
-import type { Doctor, Establishment, Override, Room, Schedule, Snapshot } from './types';
+import type { Doctor, Establishment, Live, Override, Room, Schedule, Snapshot } from './types';
 import { useToast } from '../components/ui/Toast';
 
 export const SNAPSHOT_KEY = ['snapshot'] as const;
@@ -33,6 +33,8 @@ export const buildDirectory = (snapshot: Snapshot) => {
     overridesByPair.set(key, [...(overridesByPair.get(key) ?? []), o]);
   }
 
+  const liveByPair = new Map<string, Live>(snapshot.live.map(l => [pairKey(l.doctorId, l.establishmentId), l]));
+
   const sitting = (doctor: Doctor, establishment: Establishment): Sitting => ({
     doctor,
     establishment,
@@ -56,6 +58,7 @@ export const buildDirectory = (snapshot: Snapshot) => {
       snapshot.doctors
         .filter(d => d.affiliatedEstablishmentIds.includes(establishment.id))
         .map(d => sitting(d, establishment)),
+    liveOf: (doctorId: string, establishmentId: string) => liveByPair.get(pairKey(doctorId, establishmentId)),
     overridesOf: (doctorId: string) => snapshot.overrides.filter(o => o.doctorId === doctorId),
     sessionCount: (doctorId: string) => snapshot.schedules.filter(s => s.doctorId === doctorId).length
   };
@@ -63,22 +66,26 @@ export const buildDirectory = (snapshot: Snapshot) => {
 
 export type Directory = ReturnType<typeof buildDirectory>;
 
-export const useDirectory = () => {
-  const query = useQuery({ queryKey: SNAPSHOT_KEY, queryFn: api.snapshot, staleTime: 20_000 });
+export const useDirectory = (pollMs?: number) => {
+  const query = useQuery({ queryKey: SNAPSHOT_KEY, queryFn: api.snapshot, staleTime: 20_000, refetchInterval: pollMs ?? false });
   const directory = useMemo(() => (query.data ? buildDirectory(query.data) : null), [query.data]);
   return { ...query, directory };
 };
 
 export const useAction = <TArgs, TResult>(
   fn: (args: TArgs) => Promise<TResult>,
-  options: { success?: string | ((result: TResult, args: TArgs) => string); onDone?: (result: TResult, args: TArgs) => void } = {}
+  options: {
+    success?: string | ((result: TResult, args: TArgs) => string);
+    onDone?: (result: TResult, args: TArgs) => void;
+    invalidate?: readonly QueryKey[];
+  } = {}
 ) => {
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn: fn,
     onSuccess: async (result, args) => {
-      await client.invalidateQueries({ queryKey: SNAPSHOT_KEY });
+      await Promise.all((options.invalidate ?? [SNAPSHOT_KEY]).map(queryKey => client.invalidateQueries({ queryKey })));
       const message = typeof options.success === 'function' ? options.success(result, args) : options.success;
       if (message) toast.success(message);
       options.onDone?.(result, args);

@@ -1,450 +1,213 @@
-import React, { useState, useMemo } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  RefreshControl,
-} from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  Search,
-  Plus,
-  Stethoscope,
-  Calendar,
-  Clock,
-  MapPin,
-  ChevronRight,
-  ShieldCheck,
-} from 'lucide-react-native';
-import { Colors, Spacing, Typography, Radius } from '../../constants/theme';
-import { usePartner } from '../../store/PartnerContext';
+import { ChevronRight, Clock, MapPin, Plus, Search, Stethoscope, X } from 'lucide-react-native';
+import { Screen } from '../../components/Screen';
+import { Button } from '../../components/Button';
+import { Chip } from '../../components/Chip';
+import { Avatar } from '../../components/Avatar';
 import { StatusBadge } from '../../components/StatusBadge';
+import { EmptyState } from '../../components/EmptyState';
+import { LoadingState } from '../../components/LoadingState';
+import { Colors, Radius, Spacing, TAP_TARGET, Typography } from '../../constants/theme';
+import { usePartner } from '../../store/PartnerContext';
+import { useRefresh } from '../../hooks/useRefresh';
+import { sortBySpecialtyOrder, useSpecialties } from '../../hooks/useMeta';
+import { doctorSlots, roomsFor, todayStatus, weeklySummary } from '../../utils/schedule';
 
-const SPECIALTIES = [
-  'All',
-  'General Medicine',
-  'Dermatology',
-  'Pediatrics',
-  'Cardiology',
-  'Orthopedics',
-];
+const ALL = 'All';
 
 export default function DoctorsListScreen() {
   const router = useRouter();
-  const { rosterDoctors, refreshDoctors, currentEstablishment, isDoctor } = usePartner();
+  const { rosterDoctors, schedules, overrides, practiceLocations, currentEstablishment, isDoctor, isRosterReady, refreshDoctors, refreshSchedules, refreshOverrides } =
+    usePartner();
+  const specialtyOrder = useSpecialties();
+  const [query, setQuery] = useState('');
+  const [specialty, setSpecialty] = useState(ALL);
+  const { refreshing, onRefresh } = useRefresh(
+    useCallback(() => Promise.all([refreshDoctors(), refreshSchedules(), refreshOverrides()]), [refreshDoctors, refreshSchedules, refreshOverrides])
+  );
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSpecialty, setSelectedSpecialty] = useState('All');
-  const [refreshing, setRefreshing] = useState(false);
+  const specialties = useMemo(
+    () => sortBySpecialtyOrder([...new Set(rosterDoctors.map(d => d.specialty).filter(Boolean))], specialtyOrder),
+    [rosterDoctors, specialtyOrder]
+  );
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refreshDoctors();
-    setRefreshing(false);
+  const cards = useMemo(() => {
+    if (!currentEstablishment) return [];
+    const term = query.trim().toLowerCase();
+    return rosterDoctors
+      .filter(d => specialty === ALL || d.specialty === specialty)
+      .filter(d => !term || [d.fullName, d.specialty, d.qualifications].some(v => v?.toLowerCase().includes(term)))
+      .map(d => {
+        const slots = doctorSlots(schedules, d.id, currentEstablishment.id);
+        return { doctor: d, today: todayStatus(slots, overrides, d.id, currentEstablishment.id), timings: weeklySummary(slots), rooms: roomsFor(slots, practiceLocations) };
+      });
+  }, [rosterDoctors, schedules, overrides, practiceLocations, currentEstablishment, query, specialty]);
+
+  const clearFilters = () => {
+    setQuery('');
+    setSpecialty(ALL);
   };
 
-  const filteredDoctors = useMemo(() => {
-    return rosterDoctors.filter((doc) => {
-      const matchesSearch =
-        doc.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        doc.specialty.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        doc.qualifications.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchesSpecialty =
-        selectedSpecialty === 'All' || doc.specialty === selectedSpecialty;
-
-      return matchesSearch && matchesSpecialty;
-    });
-  }, [rosterDoctors, searchQuery, selectedSpecialty]);
+  const subtitle = [currentEstablishment?.name, isRosterReady ? `${rosterDoctors.length} ${rosterDoctors.length === 1 ? 'doctor' : 'doctors'}` : null].filter(Boolean).join(' · ');
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View>
-            <Text style={styles.title}>Doctors Roster</Text>
-            <Text style={styles.subtitle}>
-              {currentEstablishment?.name} · {rosterDoctors.length} Affiliated
-            </Text>
-          </View>
-          {!isDoctor && (
-          <TouchableOpacity
-            style={styles.addDoctorBtn}
-            onPress={() => router.push('/doctor/add')}
-            activeOpacity={0.8}
-          >
-            <Plus size={18} color="#FFFFFF" />
-            <Text style={styles.addDoctorBtnText}>Add Doctor</Text>
-          </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Search Bar */}
-        <View style={styles.searchBar}>
-          <Search size={18} color={Colors.textSecondary} style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search doctors by name or specialty..."
-            placeholderTextColor={Colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
+    <Screen
+      title="Doctors"
+      subtitle={subtitle}
+      tab
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      rightAction={!isDoctor ? <Button label="Add" icon={Plus} size="sm" onPress={() => router.push('/doctor/add')} accessibilityLabel="Add doctor" /> : null}
+      headerContent={
+        rosterDoctors.length > 0 ? (
+          <>
+            <View style={styles.search}>
+              <Search size={18} color={Colors.textSecondary} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search by name or specialty"
+                placeholderTextColor={Colors.textMuted}
+                value={query}
+                onChangeText={setQuery}
+                returnKeyType="search"
+                autoCorrect={false}
+                accessibilityLabel="Search doctors"
+              />
+              {query ? (
+                <TouchableOpacity style={styles.clear} onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search">
+                  <X size={18} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            {specialties.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} keyboardShouldPersistTaps="handled">
+                {[ALL, ...specialties].map(spec => (
+                  <Chip key={spec} label={spec} selected={specialty === spec} onPress={() => setSpecialty(spec)} accessibilityLabel={spec === ALL ? 'All specialties' : spec} />
+                ))}
+              </ScrollView>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {!isRosterReady ? (
+        <LoadingState label="Loading doctors…" />
+      ) : cards.length === 0 ? (
+        rosterDoctors.length === 0 ? (
+          <EmptyState
+            icon={Stethoscope}
+            title="No doctors yet"
+            message="Add the doctors who sit here so patients can see their timings."
+            actionLabel={isDoctor ? undefined : 'Add doctor'}
+            onAction={() => router.push('/doctor/add')}
           />
-        </View>
-
-        {/* Specialty Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-        >
-          {SPECIALTIES.map((spec) => {
-            const isSelected = selectedSpecialty === spec;
-            return (
-              <TouchableOpacity
-                key={spec}
-                style={[styles.filterChip, isSelected && styles.filterChipSelected]}
-                onPress={() => setSelectedSpecialty(spec)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    isSelected && styles.filterChipTextSelected,
-                  ]}
-                >
-                  {spec}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Doctor Cards List */}
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />}
-      >
-        {filteredDoctors.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Stethoscope size={40} color={Colors.textMuted} />
-            <Text style={styles.emptyTitle}>No doctors found</Text>
-            <Text style={styles.emptyDesc}>
-              {searchQuery
-                ? `No doctors match "${searchQuery}". Try a different keyword.`
-                : 'No doctors affiliated with this facility yet. Add your first doctor now.'}
-            </Text>
-            {!isDoctor && (
-            <TouchableOpacity
-              style={styles.emptyAddBtn}
-              onPress={() => router.push('/doctor/add')}
-            >
-              <Plus size={16} color="#FFFFFF" />
-              <Text style={styles.emptyAddBtnText}>Add Doctor to Roster</Text>
-            </TouchableOpacity>
-            )}
-          </View>
         ) : (
-          filteredDoctors.map((doc, idx) => (
+          <EmptyState icon={Search} title="No matches" message={query ? `No doctor matches “${query}”.` : 'No doctors in this specialty.'} actionLabel="Clear filters" onAction={clearFilters} />
+        )
+      ) : (
+        cards.map(({ doctor, today, timings, rooms }) => (
+          <View key={doctor.id} style={styles.card}>
             <TouchableOpacity
-              key={doc.id || idx}
-              style={styles.doctorCard}
-              onPress={() => router.push(`/doctor/${doc.id}`)}
+              style={styles.cardMain}
+              onPress={() => router.push(`/doctor/${doctor.id}`)}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${doctor.fullName}, ${doctor.specialty}, ${today.label}`}
+              accessibilityHint="Opens the doctor"
             >
-              {/* Top Details */}
               <View style={styles.cardHeader}>
-                <View style={styles.avatarBox}>
-                  <Text style={styles.avatarText}>
-                    {doc.fullName.replace('Dr. ', '').slice(0, 2).toUpperCase()}
+                <Avatar name={doctor.fullName} size={48} />
+                <View style={styles.flex}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {doctor.fullName}
                   </Text>
-                </View>
-                <View style={styles.doctorDetails}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.doctorName} numberOfLines={1}>
-                      {doc.fullName}
+                  <Text style={styles.specialty}>{doctor.specialty}</Text>
+                  {doctor.qualifications ? (
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {doctor.qualifications}
                     </Text>
-                  </View>
-                  <Text style={styles.doctorSpecialty}>{doc.specialty}</Text>
-                  <Text style={styles.doctorQualifications} numberOfLines={1}>
-                    {doc.qualifications} · {doc.experienceYears} yrs exp.
-                  </Text>
+                  ) : null}
                 </View>
-                <StatusBadge status={idx === 0 ? 'available_today' : 'scheduled_today'} />
+                <ChevronRight size={18} color={Colors.textMuted} />
               </View>
-
-              {/* Roster & Slot details */}
-              <View style={styles.slotDetailsBox}>
-                <View style={styles.slotDetailRow}>
+              <StatusBadge status={today.status} label={today.label} />
+              <View style={styles.details}>
+                <View style={styles.detailRow}>
                   <Clock size={14} color={Colors.primary} />
-                  <Text style={styles.slotDetailText}>
-                    Thu & Fri · 5:00 PM – 7:00 PM (Regular Weekly Slots)
-                  </Text>
+                  <View style={styles.flex}>
+                    {timings.length ? (
+                      timings.map(t => (
+                        <Text key={t} style={styles.detailText}>
+                          {t}
+                        </Text>
+                      ))
+                    ) : (
+                      <Text style={[styles.detailText, styles.missing]}>No weekly timing added</Text>
+                    )}
+                  </View>
                 </View>
-                <View style={styles.slotDetailRow}>
-                  <MapPin size={14} color={Colors.textSecondary} />
-                  <Text style={styles.slotDetailText}>
-                    Chamber 1 · Ground Floor (Room MMC-01)
-                  </Text>
-                </View>
-              </View>
-
-              {/* Action Buttons Row */}
-              <View style={styles.actionsRow}>
-                <TouchableOpacity
-                  style={styles.secondaryActionBtn}
-                  onPress={() => router.push(`/doctor/schedule/${doc.id}`)}
-                >
-                  <Calendar size={14} color={Colors.primary} />
-                  <Text style={styles.secondaryActionText}>Weekly Slots</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.secondaryActionBtn}
-                  onPress={() => router.push(`/doctor/overrides/${doc.id}`)}
-                >
-                  <Clock size={14} color={Colors.warningText} />
-                  <Text style={[styles.secondaryActionText, { color: Colors.warningText }]}>
-                    Temporary Changes
-                  </Text>
-                </TouchableOpacity>
-
-                <View style={styles.cardArrow}>
-                  <ChevronRight size={18} color={Colors.textMuted} />
-                </View>
+                {rooms.length > 0 ? (
+                  <View style={styles.detailRow}>
+                    <MapPin size={14} color={Colors.textSecondary} />
+                    <Text style={[styles.detailText, styles.flex]}>{rooms.join(', ')}</Text>
+                  </View>
+                ) : null}
+                {today.detail && today.status !== 'unknown' ? <Text style={styles.todayDetail}>Today: {today.detail}</Text> : null}
               </View>
             </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
-    </SafeAreaView>
+            <View style={styles.actions}>
+              <Button
+                label="Weekly timing"
+                size="sm"
+                variant="secondary"
+                style={styles.flex}
+                onPress={() => router.push(`/doctor/schedule/${doctor.id}`)}
+                accessibilityLabel={`Weekly timing for ${doctor.fullName}`}
+              />
+              <Button
+                label="Changes & leave"
+                size="sm"
+                variant="secondary"
+                style={styles.flex}
+                onPress={() => router.push(`/doctor/overrides/${doctor.id}`)}
+                accessibilityLabel={`Changes and leave for ${doctor.fullName}`}
+              />
+            </View>
+          </View>
+        ))
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
-    gap: Spacing.sm,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
-  subtitle: {
-    ...Typography.bodySm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  addDoctorBtn: {
-    backgroundColor: Colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radius.lg,
-  },
-  addDoctorBtnText: {
-    ...Typography.labelMd,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    height: 44,
-  },
-  searchIcon: {
-    marginRight: Spacing.sm,
-  },
-  searchInput: {
-    flex: 1,
-    ...Typography.bodyMd,
-    color: Colors.textPrimary,
-  },
-  filterScroll: {
-    gap: Spacing.xs,
-    paddingVertical: 4,
-  },
-  filterChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.surfaceVariant,
-  },
-  filterChipSelected: {
-    backgroundColor: Colors.primaryLight,
-  },
-  filterChipText: {
-    ...Typography.labelSm,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-  },
-  filterChipTextSelected: {
-    color: Colors.primaryDark,
-    fontWeight: '700',
-  },
-  listContent: {
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-  doctorCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    gap: Spacing.md,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.md,
-  },
-  avatarBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    ...Typography.labelLg,
-    color: Colors.primaryDark,
-    fontWeight: '700',
-  },
-  doctorDetails: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  doctorName: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  doctorSpecialty: {
-    ...Typography.labelMd,
-    color: Colors.primary,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  doctorQualifications: {
-    ...Typography.bodySm,
-    color: Colors.textMuted,
-    marginTop: 2,
-  },
-  slotDetailsBox: {
-    backgroundColor: Colors.background,
-    borderRadius: Radius.lg,
-    padding: Spacing.sm,
-    gap: 6,
-  },
-  slotDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  slotDetailText: {
-    ...Typography.bodySm,
-    fontSize: 12,
-    color: Colors.textSecondary,
-    flex: 1,
-  },
-  actionsRow: {
+  flex: { flex: 1 },
+  search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingTop: Spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-  },
-  secondaryActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceVariant,
-  },
-  secondaryActionText: {
-    ...Typography.labelSm,
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-  cardArrow: {
-    marginLeft: 'auto',
-  },
-  emptyState: {
-    backgroundColor: Colors.surface,
-    padding: Spacing.xxl,
-    borderRadius: Radius.xl,
-    alignItems: 'center',
+    backgroundColor: Colors.background,
+    borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
-    marginTop: Spacing.xl,
+    paddingLeft: Spacing.md,
+    minHeight: TAP_TARGET,
   },
-  emptyTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-    marginTop: Spacing.md,
-  },
-  emptyDesc: {
-    ...Typography.bodyMd,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginTop: Spacing.xs,
-    marginBottom: Spacing.lg,
-  },
-  emptyAddBtn: {
-    backgroundColor: Colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: Radius.lg,
-  },
-  emptyAddBtnText: {
-    ...Typography.labelMd,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
+  searchInput: { flex: 1, ...Typography.bodyLg, color: Colors.textPrimary, paddingVertical: 0, minHeight: TAP_TARGET - 2 },
+  clear: { width: TAP_TARGET, height: TAP_TARGET, alignItems: 'center', justifyContent: 'center' },
+  filters: { gap: Spacing.sm, paddingVertical: Spacing.xs },
+  card: { backgroundColor: Colors.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
+  cardMain: { padding: Spacing.lg, gap: Spacing.sm },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  name: { ...Typography.h4 },
+  specialty: { ...Typography.labelMd, color: Colors.primary, marginTop: 2 },
+  meta: { ...Typography.bodySm, color: Colors.textMuted, marginTop: 2 },
+  details: { backgroundColor: Colors.background, borderRadius: Radius.lg, padding: Spacing.md, gap: 6 },
+  detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
+  detailText: { ...Typography.bodySm, color: Colors.textSecondary },
+  missing: { color: Colors.textMuted, fontStyle: 'italic' },
+  todayDetail: { ...Typography.labelMd, color: Colors.textPrimary },
+  actions: { flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
 });

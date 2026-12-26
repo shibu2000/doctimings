@@ -40,13 +40,13 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
           <div
             key={t.id}
             className={`pointer-events-auto flex items-start gap-2.5 rounded-xl px-4 py-3 shadow-lg border text-sm max-w-sm w-full sm:w-auto ${
-              t.tone === 'success' ? 'bg-slate-900 text-white border-slate-800' : 'bg-white text-rose-800 border-rose-200'
+              t.tone === 'success' ? 'bg-ink text-white border-ink' : 'bg-surface text-danger-ink border-danger/25'
             }`}
           >
             {t.tone === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 mt-0.5 text-success shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 mt-0.5 text-rose-600 shrink-0" />
+              <AlertCircle className="w-4 h-4 mt-0.5 text-danger shrink-0" />
             )}
             <span className="flex-1">{t.message}</span>
             <button onClick={() => dismiss(t.id)} className="opacity-60 hover:opacity-100" aria-label="Dismiss">

@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, UserPlus } from 'lucide-react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { History, KeyRound, UserPlus } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { STAFF_ROLES } from '../lib/constants';
-import { useToast } from '../components/ui/Toast';
+import { useAction } from '../lib/directory';
+import { isPanelRole } from '../lib/roles';
 import { relativeTime } from '../lib/time';
 import type { Role, User } from '../lib/types';
+import { ResetPasswordDialog } from '../components/access/ResetPasswordDialog';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Dialog } from '../components/ui/Dialog';
-import { SelectInput, TextInput } from '../components/ui/Field';
-import { Card, LoadError, Loading, PageHeader, Segmented } from '../components/ui/Layout';
+import { SelectInput, TextInput, inputClass } from '../components/ui/Field';
+import { Card, EmptyState, LoadError, Loading, PageHeader, Segmented } from '../components/ui/Layout';
+import { cn } from '../lib/cn';
 
 const ROLE_HELP: Record<string, string> = {
   'Super Admin': 'Everything, including team members',
@@ -21,30 +24,16 @@ const ROLE_HELP: Record<string, string> = {
   Staff: 'Add and update doctors, places and timing'
 };
 
-const useTeamAction = <T,>(fn: (input: T) => Promise<unknown>, message: string, onDone?: () => void) => {
-  const client = useQueryClient();
-  const toast = useToast();
-  const [pending, setPending] = useState(false);
-  const run = async (input: T) => {
-    setPending(true);
-    try {
-      await fn(input);
-      await client.invalidateQueries({ queryKey: ['users'] });
-      toast.success(message);
-      onDone?.();
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setPending(false);
-    }
-  };
-  return { run, pending };
-};
+const USERS_KEY = ['users'] as const;
 
 const AddPersonDialog = ({ onClose }: { onClose: () => void }) => {
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', role: 'Staff' as Role });
   const set = (key: keyof typeof form, value: string) => setForm(f => ({ ...f, [key]: value }));
-  const create = useTeamAction(api.createUser, `${form.name || 'Team member'} can now sign in`, onClose);
+  const create = useAction(() => api.createUser(form), {
+    success: user => `${user.name} can now sign in`,
+    onDone: onClose,
+    invalidate: [USERS_KEY]
+  });
   const valid = form.name.trim().length > 1 && /\S+@\S+/.test(form.email) && form.phone.trim().length >= 10 && form.password.length >= 8;
 
   return (
@@ -58,7 +47,7 @@ const AddPersonDialog = ({ onClose }: { onClose: () => void }) => {
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!valid} loading={create.pending} onClick={() => create.run(form)}>
+          <Button disabled={!valid} loading={create.isPending} onClick={() => create.mutate(undefined)}>
             Add person
           </Button>
         </>
@@ -79,60 +68,38 @@ const AddPersonDialog = ({ onClose }: { onClose: () => void }) => {
   );
 };
 
-const ResetPasswordDialog = ({ user, onClose }: { user: User; onClose: () => void }) => {
-  const [password, setPassword] = useState('');
-  const reset = useTeamAction((p: string) => api.updateUser(user.id, { password: p }), 'Password changed', onClose);
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`New password for ${user.name}`}
-      size="sm"
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={password.length < 8} loading={reset.pending} onClick={() => reset.run(password)}>
-            Set password
-          </Button>
-        </>
-      }
-    >
-      <TextInput label="New password" value={password} onChange={e => setPassword(e.target.value)} hint="At least 8 characters" />
-    </Dialog>
-  );
-};
-
 const People = () => {
   const { user: me, isSuperAdmin } = useAuth();
-  const query = useQuery({ queryKey: ['users'], queryFn: api.users });
+  const query = useQuery({ queryKey: USERS_KEY, queryFn: api.users });
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<User | null>(null);
-  const update = useTeamAction(({ id, input }: { id: string; input: Parameters<typeof api.updateUser>[1] }) => api.updateUser(id, input), 'Saved');
+  const update = useAction(({ id, input }: { id: string; input: Parameters<typeof api.updateUser>[1] }) => api.updateUser(id, input), {
+    success: 'Saved',
+    invalidate: [USERS_KEY]
+  });
 
   if (query.error) return <LoadError error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data) return <Loading />;
-  const team = query.data.filter(u => (STAFF_ROLES as readonly string[]).includes(u.role));
+  const team = query.data.filter(u => isPanelRole(u.role));
 
   return (
     <Card>
       <div className="flex items-center justify-between px-5 pt-4 pb-3">
-        <p className="text-sm text-slate-500">{team.length} people can sign in to this panel</p>
+        <p className="text-sm text-subtle">{team.length} people can sign in to this panel</p>
         {isSuperAdmin && (
           <Button size="sm" icon={<UserPlus className="w-3.5 h-3.5" />} onClick={() => setAdding(true)}>
             Add person
           </Button>
         )}
       </div>
-      <ul className="divide-y divide-slate-100 border-t border-slate-100">
+      <ul className="divide-y divide-soft border-t border-soft">
         {team.map(u => (
           <li key={u.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
             <div className="flex-1 min-w-48">
-              <p className="text-sm font-medium text-slate-900">
-                {u.name} {u.id === me?.id && <span className="text-slate-500 font-normal">(you)</span>}
+              <p className="text-sm font-medium text-ink">
+                {u.name} {u.id === me?.id && <span className="text-subtle font-normal">(you)</span>}
               </p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-subtle">
                 {u.email} · last active {relativeTime(u.lastActive)}
               </p>
             </div>
@@ -141,8 +108,8 @@ const People = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={u.role}
-                  onChange={e => update.run({ id: u.id, input: { role: e.target.value as Role } })}
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm"
+                  onChange={e => update.mutate({ id: u.id, input: { role: e.target.value as Role } })}
+                  className={cn(inputClass, 'h-8 w-auto px-2')}
                   aria-label={`Access for ${u.name}`}
                 >
                   {STAFF_ROLES.map(r => (
@@ -155,7 +122,7 @@ const People = () => {
                 <Button
                   variant={u.status === 'Active' ? 'danger-ghost' : 'secondary'}
                   size="sm"
-                  onClick={() => update.run({ id: u.id, input: { status: u.status === 'Active' ? 'Suspended' : 'Active' } })}
+                  onClick={() => update.mutate({ id: u.id, input: { status: u.status === 'Active' ? 'Suspended' : 'Active' } })}
                 >
                   {u.status === 'Active' ? 'Suspend' : 'Reactivate'}
                 </Button>
@@ -167,7 +134,7 @@ const People = () => {
         ))}
       </ul>
       {adding && <AddPersonDialog onClose={() => setAdding(false)} />}
-      {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
+      {resetting && <ResetPasswordDialog user={{ userId: resetting.id, name: resetting.name, phone: resetting.phone }} onClose={() => setResetting(null)} />}
     </Card>
   );
 };
@@ -184,22 +151,30 @@ const Activity = () => {
   if (!query.data) return <Loading />;
   const logs = query.data.pages.flatMap(p => p.data);
 
+  if (!logs.length) {
+    return (
+      <Card>
+        <EmptyState icon={<History className="w-10 h-10" />} title="No activity yet" description="Changes made in the panel will be listed here." />
+      </Card>
+    );
+  }
+
   return (
     <Card>
-      <ul className="divide-y divide-slate-100">
+      <ul className="divide-y divide-soft">
         {logs.map(l => (
           <li key={l.id} className="flex flex-wrap gap-x-4 gap-y-0.5 px-5 py-3">
-            <span className="w-28 shrink-0 text-xs text-slate-500 pt-0.5">{relativeTime(l.timestamp)}</span>
-            <span className="flex-1 min-w-56 text-sm text-slate-700">
-              <span className="font-medium text-slate-900">{l.actorName}</span> {l.action.toLowerCase()}{' '}
-              <span className="font-medium text-slate-900">{l.entityName}</span>
-              {l.details && <span className="block text-xs text-slate-500">{l.details}</span>}
+            <span className="w-28 shrink-0 text-xs text-subtle pt-0.5">{relativeTime(l.timestamp)}</span>
+            <span className="flex-1 min-w-56 text-sm text-muted">
+              <span className="font-medium text-ink">{l.actorName}</span> {l.action.toLowerCase()}{' '}
+              <span className="font-medium text-ink">{l.entityName}</span>
+              {l.details && <span className="block text-xs text-subtle">{l.details}</span>}
             </span>
           </li>
         ))}
       </ul>
       {query.hasNextPage && (
-        <div className="p-4 border-t border-slate-100 text-center">
+        <div className="p-4 border-t border-soft text-center">
           <Button variant="outline" size="sm" loading={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>
             Show older
           </Button>
@@ -210,23 +185,13 @@ const Activity = () => {
 };
 
 export const TeamPage = () => {
-  const { isAdmin } = useAuth();
   const [tab, setTab] = useState<'people' | 'activity'>('people');
-
-  if (!isAdmin) {
-    return (
-      <>
-        <PageHeader title="Team & activity" />
-        <Card className="max-w-lg p-5 text-sm text-slate-600">Only admins can see the team and activity log.</Card>
-      </>
-    );
-  }
 
   return (
     <>
       <PageHeader title="Team & activity" subtitle="Who can use the admin panel, and everything that was changed." />
       <div className="mb-4">
-        <Segmented value={tab} onChange={setTab} options={[{ value: 'people', label: 'People' }, { value: 'activity', label: 'Activity' }]} />
+        <Segmented label="Team view" value={tab} onChange={setTab} options={[{ value: 'people', label: 'People' }, { value: 'activity', label: 'Activity' }]} />
       </div>
       {tab === 'people' ? <People /> : <Activity />}
     </>

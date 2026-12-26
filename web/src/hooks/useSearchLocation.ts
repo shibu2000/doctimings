@@ -1,9 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SearchLocation, Town } from "@/types";
-import { fetchTowns } from "@/lib/api";
+import { fetchTowns, type TownsResponse } from "@/lib/api";
 import { detectPosition, locationFromCoords, readSavedLocation, saveLocation, type DetectResult } from "@/lib/location";
+
+const LOCATE_DEADLINE_MS = 8000;
+const LATE_GPS_TIMEOUT_MS = 60000;
+const NO_TOWNS: TownsResponse = { data: [], defaultLocation: null };
 
 const MEDINIPUR: SearchLocation = {
   name: "Medinipur",
@@ -14,44 +18,89 @@ const MEDINIPUR: SearchLocation = {
   source: "town",
 };
 
+const after = <T>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+
+const fallbackLocation = ({ defaultLocation }: TownsResponse): SearchLocation =>
+  readSavedLocation() ??
+  (defaultLocation ? { ...defaultLocation, townId: defaultLocation.id, source: "town" } : MEDINIPUR);
+
 export const useSearchLocation = () => {
   const [towns, setTowns] = useState<Town[]>([]);
   const [location, setLocationState] = useState<SearchLocation | null>(null);
   const [locating, setLocating] = useState(true);
   const [lastDetect, setLastDetect] = useState<DetectResult | null>(null);
+  const userChose = useRef(false);
 
   const setLocation = useCallback((next: SearchLocation) => {
+    userChose.current = true;
     setLocationState(next);
     saveLocation(next);
     setLastDetect(null);
+    setLocating(false);
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    const resolve = async () => {
-      const [townResult, position] = await Promise.all([
-        fetchTowns().catch(() => ({ data: [] as Town[], defaultLocation: null })),
-        detectPosition(10000),
-      ]);
-      if (cancelled) return;
-      setTowns(townResult.data);
-      if (position.ok) {
-        setLocation(locationFromCoords(townResult.data, position.latitude, position.longitude));
-        setLastDetect(position);
-      } else {
-        const fallback = townResult.defaultLocation
-          ? { ...townResult.defaultLocation, townId: townResult.defaultLocation.id, source: "town" as const }
-          : MEDINIPUR;
-        setLocationState(readSavedLocation() ?? fallback);
-        setLastDetect(position);
-      }
+    let active = true;
+    const startedAt = Date.now();
+    const remaining = () => Math.max(0, LOCATE_DEADLINE_MS - (Date.now() - startedAt));
+    const canApply = () => active && !userChose.current;
+
+    const townsRequest = fetchTowns().catch(() => NO_TOWNS);
+    townsRequest.then(({ data }) => {
+      if (!active) return;
+      setTowns(data);
+      setLocationState((current) =>
+        current?.source === "gps" && !current.townId ? locationFromCoords(data, current.latitude, current.longitude) : current
+      );
+    });
+
+    const applyGps = (detected: Extract<DetectResult, { ok: true }>, townList: Town[]) => {
+      const next = locationFromCoords(townList, detected.latitude, detected.longitude);
+      setLocationState(next);
+      saveLocation(next);
+      setLastDetect(detected);
       setLocating(false);
     };
+
+    const resolve = async () => {
+      const detection = detectPosition(LATE_GPS_TIMEOUT_MS);
+      const first = await Promise.race([detection, after(remaining(), null)]);
+      if (!canApply()) return;
+
+      const townResult = await Promise.race([townsRequest, after(remaining(), NO_TOWNS)]);
+      if (!canApply()) return;
+
+      if (first?.ok) {
+        applyGps(first, townResult.data);
+        return;
+      }
+
+      setLocationState(fallbackLocation(townResult));
+      setLastDetect(first);
+      setLocating(false);
+
+      if (first) return;
+      const late = await detection;
+      if (!canApply()) return;
+      if (!late.ok) {
+        setLastDetect(late);
+        return;
+      }
+      const { data } = await townsRequest;
+      if (canApply()) applyGps(late, data);
+    };
+
     resolve();
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [setLocation]);
+  }, []);
 
-  return { towns, location, locating, locationDenied: lastDetect?.ok === false && lastDetect.reason === "denied", setLocation };
+  return {
+    towns,
+    location,
+    locating,
+    locationDenied: lastDetect?.ok === false && lastDetect.reason === "denied",
+    setLocation,
+  };
 };

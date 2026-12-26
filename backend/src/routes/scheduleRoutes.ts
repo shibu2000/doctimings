@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { scheduleController } from '../controllers/scheduleController.js';
-import { authMiddleware, requireAccount } from '../middleware/auth.js';
+import { authMiddleware, optionalAuthMiddleware, requireAccount } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validator.js';
 import {
   createScheduleSchema,
@@ -10,12 +10,12 @@ import {
 
 export const scheduleRoutes = new Hono();
 
-scheduleRoutes.get('/overrides', scheduleController.getOverrides);
+scheduleRoutes.get('/overrides', optionalAuthMiddleware(), scheduleController.getOverrides);
 scheduleRoutes.post('/overrides', authMiddleware(), requireAccount, validateBody(createOverrideSchema), scheduleController.createOverride);
 scheduleRoutes.delete('/overrides/:id', authMiddleware(), requireAccount, scheduleController.deleteOverride);
 
-scheduleRoutes.get('/', scheduleController.getSchedules);
-scheduleRoutes.get('/:id', scheduleController.getScheduleById);
+scheduleRoutes.get('/', optionalAuthMiddleware(), scheduleController.getSchedules);
+scheduleRoutes.get('/:id', optionalAuthMiddleware(), scheduleController.getScheduleById);
 scheduleRoutes.post('/', authMiddleware(), requireAccount, validateBody(createScheduleSchema), scheduleController.createSchedule);
 scheduleRoutes.put('/:id', authMiddleware(), requireAccount, validateBody(updateScheduleSchema), scheduleController.updateSchedule);
 scheduleRoutes.delete('/:id', authMiddleware(), requireAccount, scheduleController.deleteSchedule);

@@ -33,6 +33,8 @@ export interface Doctor {
   updatedAt: string;
 }
 
+export type Plan = 'Free' | 'Partner';
+
 export interface Establishment {
   id: string;
   name: string;
@@ -49,7 +51,27 @@ export interface Establishment {
   verificationStatus: 'Verified' | 'Needs Review' | 'Pending';
   accountStatus: string;
   isActive: boolean;
+  plan: Plan;
+  planExpiresAt: string | null;
+  activePlan: Plan;
+  features: string[];
   createdAt: string;
+  updatedAt: string;
+}
+
+export type LiveStatus = 'late' | 'arrived' | 'left';
+
+export interface Live {
+  id: string;
+  doctorId: string;
+  establishmentId: string;
+  date: string;
+  status: LiveStatus;
+  expectedAt: string | null;
+  currentToken: number | null;
+  tokensFull: boolean;
+  note: string;
+  updatedBy: string;
   updatedAt: string;
 }
 
@@ -101,6 +123,7 @@ export interface Snapshot {
   pendingReports: number;
   pendingClaims: number;
   claimedDoctorIds: string[];
+  live: Live[];
 }
 
 export interface Session {
@@ -191,4 +214,56 @@ export interface DoctorAccess {
   account: { id: string; userId: string; name: string; email: string; phone: string; createdAt: string } | null;
   invitations: Invitation[];
   claims: DoctorClaim[];
+}
+
+export interface Meta {
+  specialties: string[];
+  establishmentTypes: string[];
+  plans: string[];
+}
+
+export type StatDays = 7 | 30 | 90;
+
+export interface StatTotals {
+  views: number;
+  calls: number;
+  directions: number;
+  shares: number;
+}
+
+export interface DailyStat extends StatTotals {
+  date: string;
+}
+
+export interface DoctorStat extends StatTotals {
+  doctorId: string;
+  fullName: string;
+}
+
+export interface EstablishmentStat extends StatTotals {
+  establishmentId: string;
+  name: string;
+}
+
+export interface EstablishmentStats {
+  days: StatDays;
+  locked: boolean;
+  totals: StatTotals;
+  previousTotals: StatTotals | null;
+  daily: DailyStat[];
+  doctors: DoctorStat[];
+}
+
+export interface PlatformStats {
+  days: StatDays;
+  totals: StatTotals;
+  previousTotals: StatTotals;
+  daily: DailyStat[];
+  topEstablishments: EstablishmentStat[];
+  counts: {
+    doctorsListed: number;
+    establishmentsActive: number;
+    partnerPlansActive: number;
+    liveUpdatesToday: number;
+  };
 }
