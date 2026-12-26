@@ -1,7 +1,7 @@
 import { cache } from "react";
 import type { ClinicDirectory, DirectoryIndex, Doctor, Meta, Town, TownDirectory } from "@/types";
 
-const DEFAULT_BACKEND_URL = "https://doctimings-api.docnear.workers.dev";
+const DEFAULT_BACKEND_URL = "https://doctimings-api.sdx-craft.workers.dev";
 
 export const API_ROOT = `${(process.env.BACKEND_INTERNAL_URL || DEFAULT_BACKEND_URL).replace(/\/+$/, "")}/api/v1`;
 

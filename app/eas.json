@@ -18,7 +18,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://doctimings-api.docnear.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://doctimings-api.sdx-craft.workers.dev"
       }
     },
     "production-aab": {
@@ -26,7 +26,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://doctimings-api.docnear.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://doctimings-api.sdx-craft.workers.dev"
       }
     }
   },

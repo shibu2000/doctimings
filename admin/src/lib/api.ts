@@ -27,7 +27,7 @@ import type {
 const resolveBaseUrl = () => {
   const configured = import.meta.env.VITE_API_URL as string | undefined;
   if (import.meta.env.PROD && (!configured || /localhost|127\.0\.0\.1/.test(configured))) {
-    return 'https://doctimings-api.docnear.workers.dev/api/v1';
+    return 'https://doctimings-api.sdx-craft.workers.dev/api/v1';
   }
   return configured || 'http://localhost:4000/api/v1';
 };

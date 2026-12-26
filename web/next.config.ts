@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/api/v1/:path*",
-        destination: `${process.env.BACKEND_INTERNAL_URL || "https://doctimings-api.docnear.workers.dev"}/api/v1/:path*`,
+        destination: `${process.env.BACKEND_INTERNAL_URL || "https://doctimings-api.sdx-craft.workers.dev"}/api/v1/:path*`,
       },
     ];
   },

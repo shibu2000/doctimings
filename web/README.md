@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The site runs on http://localhost:3001. Browser requests to `/api/v1/*` are proxied to the backend set in `BACKEND_INTERNAL_URL` (see `.env.example`); without it they go to the production API. Set `NEXT_PUBLIC_SITE_URL` to the public site address so canonical links, Open Graph tags, `robots.txt` and `sitemap.xml` use it (on Vercel the production domain is used automatically). Set `NEXT_PUBLIC_API_URL` to the public API origin (for example `https://doctimings-api.docnear.workers.dev`) in production so analytics events go straight from the browser to the API: the API rate-limits events per visitor IP, and through the proxy every visitor shares the host's IP. The site's origin must be allowed by the API's `CORS_ORIGINS`.
+The site runs on http://localhost:3001. Browser requests to `/api/v1/*` are proxied to the backend set in `BACKEND_INTERNAL_URL` (see `.env.example`); without it they go to the production API. Set `NEXT_PUBLIC_SITE_URL` to the public site address so canonical links, Open Graph tags, `robots.txt` and `sitemap.xml` use it (on Vercel the production domain is used automatically). Set `NEXT_PUBLIC_API_URL` to the public API origin (for example `https://doctimings-api.sdx-craft.workers.dev`) in production so analytics events go straight from the browser to the API: the API rate-limits events per visitor IP, and through the proxy every visitor shares the host's IP. The site's origin must be allowed by the API's `CORS_ORIGINS`.
 
 ## Scripts
 
