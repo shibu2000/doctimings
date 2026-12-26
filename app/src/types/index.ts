@@ -117,10 +117,18 @@ export interface MyVisit {
   establishmentPhone: string;
   visitDate: string;
   visitTime: string;
+  startTime?: string;
   notes?: string;
   status: 'planned' | 'completed' | 'cancelled';
   createdAt: string;
+  reminder?: ReminderOption;
+  reminderAt?: string;
+  notificationId?: string;
 }
+
+export type ReminderOption = 'none' | 'hour_before' | 'morning_of' | 'evening_before';
+
+export type VisitAlertType = 'unavailable' | 'late' | 'changed';
 
 export interface AppNotification {
   id: string;
@@ -133,6 +141,7 @@ export interface AppNotification {
   read: boolean;
   targetId?: string;
   targetType?: 'doctor' | 'establishment' | 'visit';
+  visitId?: string;
 }
 
 export interface LocationItem {

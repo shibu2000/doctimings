@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,12 +18,15 @@ import {
   AlertCircle,
   Check,
   User,
+  Bell,
+  BellOff,
 } from 'lucide-react-native';
 import { useDoctor } from '../hooks/useDoctors';
 import { LoadState } from '../components/common/LoadState';
 import { istToday } from '../services/doctorMapper';
-import { Doctor, PracticeLocation } from '../types';
-import { useApp } from '../store/AppContext';
+import { Doctor, MyVisit, PracticeLocation, ReminderOption } from '../types';
+import { ReminderOutcome, useApp } from '../store/AppContext';
+import { formatDateTime, isFutureTime, REMINDER_OPTIONS, reminderTime } from '../services/visitSchedule';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
 
 const sessionDates = (practice: PracticeLocation | undefined, locale: string) => {
@@ -49,29 +53,57 @@ const sessionDates = (practice: PracticeLocation | undefined, locale: string) =>
   return dates;
 };
 
-function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor; establishmentId?: string }) {
+const REMINDER_LABELS: Record<ReminderOption, string> = {
+  none: 'plan.reminderNone',
+  hour_before: 'plan.reminderHourBefore',
+  morning_of: 'plan.reminderMorningOf',
+  evening_before: 'plan.reminderEveningBefore',
+};
+
+const OUTCOME_MESSAGES: Record<Exclude<ReminderOutcome, 'scheduled'>, string> = {
+  none: 'plan.successMsg',
+  disabled: 'plan.reminderDisabled',
+  denied: 'plan.reminderDenied',
+  past: 'plan.reminderPast',
+  failed: 'plan.reminderFailed',
+};
+
+const DEFAULT_REMINDER: ReminderOption = 'hour_before';
+
+function PlanVisit({ doctor: selectedDoctor, establishmentId, existing }: { doctor: Doctor; establishmentId?: string; existing?: MyVisit }) {
   const router = useRouter();
   const { t } = useTranslation();
-  const { addVisit, language, theme, isDark } = useApp();
+  const { saveVisit, remindersEnabled, language, theme, isDark } = useApp();
   const locale = language === 'bn' ? 'bn-IN' : 'en-IN';
 
+  const preferredEstablishment = existing?.establishmentId ?? establishmentId;
   const initialPractice = selectedDoctor.practices.find(
-    (p) => p.establishmentId === establishmentId && p.schedules.length
+    (p) => p.establishmentId === preferredEstablishment && p.schedules.length
   ) || selectedDoctor.practices.find((p) => p.schedules.length) || selectedDoctor.practices[0];
-  const initialDate = sessionDates(initialPractice, locale)[0];
+  const initialDates = sessionDates(initialPractice, locale);
+  const initialDate = initialDates.find((d) => d.value === existing?.visitDate) ?? initialDates[0];
+  const initialSlots = initialPractice?.schedules.filter((s) => s.dayOfWeek === initialDate?.dayOfWeek) ?? [];
+  const initialSlot = initialSlots.find((s) => s.slotLabel === existing?.visitTime) ?? initialSlots[0];
 
   const [selectedPracticeId, setSelectedPracticeId] = useState<string>(initialPractice?.id || '');
   const [selectedDate, setSelectedDate] = useState<string>(initialDate?.value ?? '');
-  const [selectedSlot, setSelectedSlot] = useState<string>(
-    initialPractice?.schedules.find((s) => s.dayOfWeek === initialDate?.dayOfWeek)?.slotLabel ?? ''
-  );
-  const [notes, setNotes] = useState<string>('');
-  const [successModalVisible, setSuccessModalVisible] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<string>(initialSlot?.slotLabel ?? '');
+  const [notes, setNotes] = useState<string>(existing?.notes ?? '');
+  const [reminder, setReminder] = useState<ReminderOption>(existing?.reminder ?? DEFAULT_REMINDER);
+  const [result, setResult] = useState<{ outcome: ReminderOutcome; reminderAt?: string } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const currentPractice = selectedDoctor.practices.find((p) => p.id === selectedPracticeId) || selectedDoctor.practices[0];
   const upcomingDates = sessionDates(currentPractice, locale);
   const selectedDay = upcomingDates.find((d) => d.value === selectedDate)?.dayOfWeek;
   const daySlots = currentPractice?.schedules.filter((s) => s.dayOfWeek === selectedDay) ?? [];
+  const selectedSchedule = daySlots.find((s) => s.slotLabel === selectedSlot);
+
+  const reminderChoices = REMINDER_OPTIONS.map((option) => {
+    const at = selectedSchedule && selectedDate ? reminderTime(selectedDate, selectedSchedule.startTime, option) : null;
+    return { option, at, available: option === 'none' || isFutureTime(at) };
+  });
+  const activeReminder = reminderChoices.find((c) => c.option === reminder)?.available ? reminder : 'none';
 
   const choosePractice = (practice: PracticeLocation) => {
     const first = sessionDates(practice, locale)[0];
@@ -86,28 +118,44 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
   };
 
   const handleSave = async () => {
-    if (!currentPractice || !selectedDate || !selectedSlot) return;
-    await addVisit({
-      doctorId: selectedDoctor.id,
-      doctorName: selectedDoctor.name,
-      doctorSpecialty: selectedDoctor.specialties[0],
-      establishmentId: currentPractice.establishmentId,
-      establishmentName: currentPractice.establishmentName,
-      establishmentAddress: currentPractice.addressLine,
-      establishmentPhone: currentPractice.phone,
-      visitDate: selectedDate,
-      visitTime: selectedSlot,
-      notes: notes.trim() || undefined,
-      status: 'planned',
-    });
-
-    setSuccessModalVisible(true);
+    if (!currentPractice || !selectedDate || !selectedSchedule || saving) return;
+    setSaving(true);
+    const saved = await saveVisit(
+      {
+        doctorId: selectedDoctor.id,
+        doctorName: selectedDoctor.name,
+        doctorSpecialty: selectedDoctor.specialties[0],
+        establishmentId: currentPractice.establishmentId,
+        establishmentName: currentPractice.establishmentName,
+        establishmentAddress: currentPractice.addressLine,
+        establishmentPhone: currentPractice.phone,
+        visitDate: selectedDate,
+        visitTime: selectedSchedule.slotLabel,
+        startTime: selectedSchedule.startTime,
+        notes: notes.trim() || undefined,
+        reminder: remindersEnabled ? activeReminder : existing?.reminder ?? 'none',
+      },
+      existing?.id
+    );
+    setSaving(false);
+    setResult({ outcome: saved.reminder, reminderAt: saved.visit.reminderAt });
   };
 
   const handleModalDone = () => {
-    setSuccessModalVisible(false);
+    setResult(null);
     router.back();
   };
+
+  const handleOpenSettings = () => {
+    Linking.openSettings();
+    handleModalDone();
+  };
+
+  const resultMessage = !result
+    ? ''
+    : result.outcome === 'scheduled' && result.reminderAt
+      ? t('plan.successReminder', { time: formatDateTime(result.reminderAt, language) })
+      : t(OUTCOME_MESSAGES[result.outcome === 'scheduled' ? 'none' : result.outcome]);
 
   return (
     <SafeAreaView
@@ -124,7 +172,7 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
         ]}
       >
         <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
-          {t('plan.title')}
+          {existing ? t('plan.editTitle') : t('plan.title')}
         </Text>
         <TouchableOpacity
           style={styles.closeBtn}
@@ -265,7 +313,7 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
                         { color: theme.primaryDark },
                       ]}
                     >
-                      {practice.distanceKm} km away
+                      {t('plan.kmAway', { km: practice.distanceKm })}
                     </Text>
                   )}
                 </View>
@@ -369,7 +417,72 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-            Visit Notes (Optional)
+            {t('plan.reminderTitle')}
+          </Text>
+          {remindersEnabled ? (
+            <>
+              <View style={styles.reminderList}>
+                {reminderChoices.map(({ option, at, available }) => {
+                  const isSelected = activeReminder === option;
+                  return (
+                    <TouchableOpacity
+                      key={option}
+                      style={[
+                        styles.reminderRow,
+                        {
+                          backgroundColor: isSelected ? theme.primaryLight : theme.surface,
+                          borderColor: isSelected ? theme.primary : theme.border,
+                          opacity: available ? 1 : 0.5,
+                        },
+                      ]}
+                      activeOpacity={0.7}
+                      disabled={!available}
+                      onPress={() => setReminder(option)}
+                    >
+                      {option === 'none' ? (
+                        <BellOff size={15} color={isSelected ? theme.primaryDark : theme.textSecondary} />
+                      ) : (
+                        <Bell size={15} color={isSelected ? theme.primaryDark : theme.textSecondary} />
+                      )}
+                      <View style={styles.reminderInfo}>
+                        <Text
+                          style={[
+                            styles.reminderLabel,
+                            { color: isSelected ? theme.primaryDark : theme.textPrimary, fontWeight: isSelected ? '700' : '500' },
+                          ]}
+                        >
+                          {t(REMINDER_LABELS[option])}
+                        </Text>
+                        {option !== 'none' && (
+                          <Text style={[styles.reminderTime, { color: theme.textSecondary }]}>
+                            {available && at ? formatDateTime(at, language) : t('plan.reminderPassed')}
+                          </Text>
+                        )}
+                      </View>
+                      {isSelected && <Check size={16} color={theme.primaryDark} strokeWidth={2.5} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={[styles.reminderHint, { color: theme.textMuted }]}>{t('plan.reminderHint')}</Text>
+            </>
+          ) : (
+            <TouchableOpacity
+              style={[styles.reminderRow, { backgroundColor: theme.surface, borderColor: theme.border }]}
+              activeOpacity={0.7}
+              onPress={() => router.push('/settings')}
+            >
+              <BellOff size={15} color={theme.textSecondary} />
+              <Text style={[styles.reminderHint, styles.reminderInfo, { color: theme.textSecondary }]}>
+                {t('plan.remindersOff')}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+            {t('plan.notesLabel')}
           </Text>
           <TextInput
             style={[
@@ -384,6 +497,8 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
             onChangeText={setNotes}
             placeholder={t('plan.notesPlaceholder')}
             placeholderTextColor={theme.textMuted}
+            selectionColor={theme.primary}
+            keyboardAppearance={isDark ? 'dark' : 'light'}
             multiline
             numberOfLines={3}
           />
@@ -400,10 +515,10 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
         ]}
       >
         <TouchableOpacity
-          style={[styles.saveBtn, { backgroundColor: theme.primary, opacity: selectedSlot ? 1 : 0.5 }]}
+          style={[styles.saveBtn, { backgroundColor: theme.primary, opacity: selectedSchedule && !saving ? 1 : 0.5 }]}
           activeOpacity={0.8}
           onPress={handleSave}
-          disabled={!selectedSlot}
+          disabled={!selectedSchedule || saving}
         >
           <Check size={18} color={theme.textInverse} strokeWidth={2.5} />
           <Text style={[styles.saveBtnText, { color: theme.textInverse }]}>
@@ -413,13 +528,14 @@ function PlanVisit({ doctor: selectedDoctor, establishmentId }: { doctor: Doctor
       </View>
 
       <ConfirmationModal
-        visible={successModalVisible}
-        title={t('plan.title')}
-        message={t('plan.successMsg')}
-        variant="success"
-        singleAction
-        confirmText={t('common.done')}
-        onConfirm={handleModalDone}
+        visible={result !== null}
+        title={existing ? t('plan.editTitle') : t('plan.title')}
+        message={resultMessage}
+        variant={result?.outcome === 'denied' || result?.outcome === 'failed' ? 'warning' : 'success'}
+        singleAction={result?.outcome !== 'denied'}
+        confirmText={result?.outcome === 'denied' ? t('common.openSettings') : t('common.done')}
+        cancelText={t('common.done')}
+        onConfirm={result?.outcome === 'denied' ? handleOpenSettings : handleModalDone}
         onCancel={handleModalDone}
       />
     </SafeAreaView>
@@ -611,13 +727,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  reminderList: {
+    gap: 8,
+  },
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  reminderInfo: {
+    flex: 1,
+  },
+  reminderLabel: {
+    fontSize: 13,
+  },
+  reminderTime: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  reminderHint: {
+    fontSize: 11,
+    marginTop: 8,
+    lineHeight: 16,
+  },
 });
 
 export default function PlanVisitScreen() {
-  const params = useLocalSearchParams<{ doctorId?: string; establishmentId?: string }>();
-  const query = useDoctor(params.doctorId);
+  const params = useLocalSearchParams<{ doctorId?: string; establishmentId?: string; visitId?: string }>();
+  const { visits } = useApp();
+  const existing = params.visitId ? visits.find((v) => v.id === params.visitId) : undefined;
+  const doctorId = existing?.doctorId ?? params.doctorId;
+  const query = useDoctor(doctorId);
   if (!query.data) {
-    return <LoadState loading={query.isPending && Boolean(params.doctorId)} notFound={!params.doctorId || (query.error as { status?: number } | null)?.status === 404} onRetry={() => query.refetch()} />;
+    return <LoadState loading={query.isPending && Boolean(doctorId)} notFound={!doctorId || (query.error as { status?: number } | null)?.status === 404} onRetry={() => query.refetch()} />;
   }
-  return <PlanVisit doctor={query.data} establishmentId={params.establishmentId} />;
+  return <PlanVisit key={existing?.id ?? 'new'} doctor={query.data} establishmentId={params.establishmentId} existing={existing} />;
 }

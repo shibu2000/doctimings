@@ -2,7 +2,9 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Compass } from 'lucide-react-native';
-import { Colors } from '../../constants/theme';
+import { ThemeColors } from '../../constants/theme';
+import { useThemedStyles } from '../../hooks/useThemedStyles';
+import { useApp } from '../../store/AppContext';
 
 interface RadiusSelectorProps {
   currentRadius: number;
@@ -14,12 +16,14 @@ export const RadiusSelector: React.FC<RadiusSelectorProps> = ({
   onSelectRadius,
 }) => {
   const { t } = useTranslation();
+  const { theme } = useApp();
+  const styles = useThemedStyles(createStyles);
   const radiusOptions = [5, 15, 25, 50];
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Compass size={14} color={Colors.primary} />
+        <Compass size={14} color={theme.primary} />
         <Text style={styles.title}>{t('search.filterDistance')}</Text>
       </View>
       <View style={styles.optionsRow}>
@@ -43,7 +47,7 @@ export const RadiusSelector: React.FC<RadiusSelectorProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (theme: ThemeColors) => StyleSheet.create({
   container: {
     paddingVertical: 6,
   },
@@ -56,7 +60,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -69,22 +73,22 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   chipActive: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
+    backgroundColor: theme.primaryLight,
+    borderColor: theme.primary,
   },
   chipText: {
     fontSize: 13,
     fontWeight: '500',
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
   },
   chipTextActive: {
     fontWeight: '700',
-    color: Colors.primaryDark,
+    color: theme.primaryDark,
   },
 });

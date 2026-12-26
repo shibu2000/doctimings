@@ -35,6 +35,15 @@ export interface ApiOverride {
   publicReason: string;
 }
 
+export interface ApiLiveUpdate {
+  doctorId: string;
+  establishmentId: string;
+  status: string;
+  expectedAt: string | null;
+  note: string;
+  updatedAt: string;
+}
+
 export interface ApiDoctor {
   id: string;
   fullName: string;
@@ -51,6 +60,7 @@ export interface ApiDoctor {
   affiliatedEstablishments: ApiEstablishment[];
   schedules: ApiSchedule[];
   overrides?: ApiOverride[];
+  live?: ApiLiveUpdate[];
 }
 
 export interface ApiClinic extends ApiEstablishment {
@@ -143,6 +153,8 @@ const formatTimeBn = (time: string) => {
   const [h, m] = time.split(':').map(Number);
   return `${bengaliPeriod(time)} ${toBengaliDigits(`${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`)}`;
 };
+
+export const formatTimeOfDay = (time: string, language: 'en' | 'bn') => (language === 'bn' ? formatTimeBn(time) : formatTime(time));
 
 export const slotLabel = (start: string, end: string) => `${formatTime(start)} – ${formatTime(end)}`;
 const slotLabelBn = (start: string, end: string) => `${formatTimeBn(start)} – ${formatTimeBn(end)}`;

@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
   Search as SearchIcon,
@@ -18,21 +18,21 @@ import {
   SlidersHorizontal,
   Compass,
   CheckCircle2,
-  Calendar,
   ArrowRight,
 } from 'lucide-react-native';
 import { Header } from '../../components/common/Header';
 import { DoctorCard } from '../../components/common/DoctorCard';
 import { RadiusSelector } from '../../components/common/RadiusSelector';
 import { useDoctorSearch } from '../../hooks/useDoctors';
-import { Colors } from '../../constants/theme';
+import { ThemeColors } from '../../constants/theme';
+import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useApp } from '../../store/AppContext';
 
 export default function SearchScreen() {
-  const router = useRouter();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ q?: string; specialty?: string }>();
-  const { currentLocation, searchRadius, setSearchRadius, language } = useApp();
+  const { currentLocation, searchRadius, setSearchRadius, language, theme, isDark } = useApp();
+  const styles = useThemedStyles(createStyles);
 
   const [query, setQuery] = useState<string>(params.q || params.specialty || '');
   const [onlyAvailableToday, setOnlyAvailableToday] = useState<boolean>(false);
@@ -75,18 +75,20 @@ export default function SearchScreen() {
       <Header />
       <View style={styles.searchBoxWrapper}>
         <View style={styles.inputContainer}>
-          <SearchIcon size={18} color={Colors.primary} strokeWidth={2.2} />
+          <SearchIcon size={18} color={theme.primary} strokeWidth={2.2} />
           <TextInput
             style={styles.input}
             value={query}
             onChangeText={setQuery}
             placeholder={t('home.searchPlaceholder')}
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={theme.textMuted}
+            selectionColor={theme.primary}
+            keyboardAppearance={isDark ? 'dark' : 'light'}
             returnKeyType="search"
           />
           {query.length > 0 && (
             <TouchableOpacity onPress={() => setQuery('')} hitSlop={10}>
-              <X size={18} color={Colors.textSecondary} />
+              <X size={18} color={theme.textSecondary} />
             </TouchableOpacity>
           )}
         </View>
@@ -97,7 +99,7 @@ export default function SearchScreen() {
             activeOpacity={0.7}
             onPress={() => setShowRadiusFilter(!showRadiusFilter)}
           >
-            <SlidersHorizontal size={13} color={showRadiusFilter ? Colors.primaryDark : Colors.textSecondary} />
+            <SlidersHorizontal size={13} color={showRadiusFilter ? theme.primaryDark : theme.textSecondary} />
             <Text style={[styles.controlPillText, showRadiusFilter && styles.controlPillTextActive]}>
               {t('search.withinRadius', { radius: searchRadius })}
             </Text>
@@ -110,7 +112,7 @@ export default function SearchScreen() {
           >
             <CheckCircle2
               size={13}
-              color={onlyAvailableToday ? Colors.primaryDark : Colors.success}
+              color={onlyAvailableToday ? theme.primaryDark : theme.success}
             />
             <Text style={[styles.controlPillText, onlyAvailableToday && styles.controlPillTextActive]}>
               {t('search.availableTodayOnly')}
@@ -135,13 +137,14 @@ export default function SearchScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         <View style={styles.resultsHeader}>
           <Text style={styles.resultsCount}>
             {isLoading ? t('common.loading') : t('search.foundCount', { count: search.data?.total ?? 0 })}
           </Text>
           <View style={styles.locationBadge}>
-            <MapPin size={12} color={Colors.primaryDark} />
+            <MapPin size={12} color={theme.primaryDark} />
             <Text style={styles.locationBadgeText}>{locationName}</Text>
           </View>
         </View>
@@ -154,7 +157,7 @@ export default function SearchScreen() {
 
         {isLoading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator color={Colors.primary} />
+            <ActivityIndicator color={theme.primary} />
           </View>
         ) : search.isError && !search.data ? (
           <View style={styles.emptyContainer}>
@@ -172,7 +175,7 @@ export default function SearchScreen() {
         ) : (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
-              <Compass size={36} color={Colors.primary} strokeWidth={1.8} />
+              <Compass size={36} color={theme.primary} strokeWidth={1.8} />
             </View>
             <Text style={styles.emptyTitle}>{t('search.emptyTitle')}</Text>
             <Text style={styles.emptySubtitle}>
@@ -192,7 +195,7 @@ export default function SearchScreen() {
                 <Text style={styles.expandButtonText}>
                   {t('search.expandRadius', { radius: searchRadius >= 25 ? 50 : 25 })}
                 </Text>
-                <ArrowRight size={16} color={Colors.textInverse} />
+                <ArrowRight size={16} color={theme.textInverse} />
               </TouchableOpacity>
             )}
 
@@ -217,15 +220,15 @@ export default function SearchScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: ThemeColors) => StyleSheet.create({
   loadingBox: {
     paddingVertical: 48,
     alignItems: 'center',
   },
   expandedNote: {
     fontSize: 12,
-    color: Colors.warningText,
-    backgroundColor: Colors.warningLight,
+    color: theme.warningText,
+    backgroundColor: theme.warningLight,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -233,22 +236,22 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.surface,
+    backgroundColor: theme.surface,
   },
   searchBoxWrapper: {
-    backgroundColor: Colors.surface,
+    backgroundColor: theme.surface,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: theme.border,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: theme.background,
     borderWidth: 1.5,
-    borderColor: Colors.border,
+    borderColor: theme.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     height: 46,
@@ -257,7 +260,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: theme.textPrimary,
   },
   controlsRow: {
     flexDirection: 'row',
@@ -271,32 +274,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: Colors.background,
+    backgroundColor: theme.background,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: theme.border,
   },
   controlPillActive: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
+    backgroundColor: theme.primaryLight,
+    borderColor: theme.primary,
   },
   controlPillText: {
     fontSize: 12,
     fontWeight: '500',
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
   },
   controlPillTextActive: {
-    color: Colors.primaryDark,
+    color: theme.primaryDark,
     fontWeight: '700',
   },
   radiusContainer: {
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    borderTopColor: theme.border,
   },
   scroll: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: theme.background,
   },
   scrollContent: {
     paddingBottom: 30,
@@ -312,13 +315,13 @@ const styles = StyleSheet.create({
   resultsCount: {
     fontSize: 15,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: theme.textPrimary,
   },
   locationBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: theme.primaryLight,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -326,7 +329,7 @@ const styles = StyleSheet.create({
   locationBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: Colors.primaryDark,
+    color: theme.primaryDark,
   },
   doctorList: {
     paddingHorizontal: 16,
@@ -340,7 +343,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: theme.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -348,28 +351,28 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: theme.textPrimary,
     textAlign: 'center',
   },
   emptySubtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 18,
   },
   emptyAdviceCard: {
-    backgroundColor: Colors.surface,
+    backgroundColor: theme.surface,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: theme.border,
     padding: 12,
     marginTop: 16,
     width: '100%',
   },
   emptyAdviceText: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
     lineHeight: 18,
     textAlign: 'center',
   },
@@ -378,7 +381,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Colors.primary,
+    backgroundColor: theme.primary,
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderRadius: 8,
@@ -388,7 +391,7 @@ const styles = StyleSheet.create({
   expandButtonText: {
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.textInverse,
+    color: theme.textInverse,
   },
   suggestionsSection: {
     marginTop: 24,
@@ -397,7 +400,7 @@ const styles = StyleSheet.create({
   suggestionsHeader: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
     marginBottom: 10,
     textAlign: 'center',
   },
@@ -411,13 +414,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 9999,
-    backgroundColor: Colors.surface,
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: theme.border,
   },
   suggestionChipText: {
     fontSize: 12,
-    color: Colors.primaryDark,
+    color: theme.primaryDark,
     fontWeight: '600',
   },
 });

@@ -362,7 +362,7 @@ export default function HomeScreen() {
           <View
             style={[
               styles.guideIcon,
-              { backgroundColor: isDark ? theme.surface : '#FFFFFF' },
+              { backgroundColor: theme.surface },
             ]}
           >
             <BookOpen size={20} color={theme.primary} />

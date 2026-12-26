@@ -10,10 +10,14 @@ import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { ShieldCheck, ArrowRight } from 'lucide-react-native';
 import { BrandLogo } from '../components/common/BrandLogo';
-import { Colors } from '../constants/theme';
+import { ThemeColors } from '../constants/theme';
+import { useThemedStyles } from '../hooks/useThemedStyles';
+import { useApp } from '../store/AppContext';
 
 export default function SplashScreen() {
   const router = useRouter();
+  const { theme } = useApp();
+  const styles = useThemedStyles(createStyles);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -61,13 +65,13 @@ export default function SplashScreen() {
             onPress={() => router.replace('/(tabs)')}
           >
             <Text style={styles.continueBtnText}>Explore Directory</Text>
-            <ArrowRight size={16} color={Colors.primary} />
+            <ArrowRight size={16} color={theme.primary} />
           </TouchableOpacity>
         </View>
 
         <View style={styles.footer}>
           <View style={styles.communityRow}>
-            <ShieldCheck size={14} color={Colors.primary} />
+            <ShieldCheck size={14} color={theme.primary} />
             <Text style={styles.communityText}>Doctor timings near you</Text>
           </View>
           <Text style={styles.versionText}>
@@ -79,10 +83,10 @@ export default function SplashScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: ThemeColors) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: theme.background,
   },
   container: {
     flex: 1,
@@ -100,7 +104,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: theme.primaryLight,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 9999,
@@ -109,12 +113,12 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.primary,
+    backgroundColor: theme.primary,
   },
   syncText: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.primaryDark,
+    color: theme.primaryDark,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -138,12 +142,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   bgCardBack: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: theme.primaryLight,
     opacity: 0.6,
     transform: [{ rotate: '-6deg' }],
   },
   bgCardMid: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: theme.primaryLight,
     opacity: 0.9,
     transform: [{ rotate: '4deg' }],
   },
@@ -151,11 +155,11 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 18,
-    backgroundColor: Colors.surface,
+    backgroundColor: theme.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: theme.border,
   },
   titleSection: {
     alignItems: 'center',
@@ -164,12 +168,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: theme.textPrimary,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 14,
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -183,7 +187,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.primary,
+    backgroundColor: theme.primary,
   },
   dot1: {
     opacity: 0.9,
@@ -201,14 +205,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 9999,
-    backgroundColor: Colors.surface,
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: theme.border,
   },
   continueBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.primaryDark,
+    color: theme.primaryDark,
   },
   footer: {
     alignItems: 'center',
@@ -223,10 +227,10 @@ const styles = StyleSheet.create({
   communityText: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: theme.textSecondary,
   },
   versionText: {
     fontSize: 11,
-    color: Colors.statusUnknown,
+    color: theme.statusUnknown,
   },
 });

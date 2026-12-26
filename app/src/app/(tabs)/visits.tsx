@@ -20,17 +20,20 @@ import {
   Plus,
   Search,
   Info,
+  Bell,
+  Pencil,
 } from 'lucide-react-native';
 import { Header } from '../../components/common/Header';
 import { useApp } from '../../store/AppContext';
 import { MyVisit } from '../../types';
+import { formatDateTime, formatVisitDate, hasPendingReminder, isUpcomingVisit } from '../../services/visitSchedule';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { GlowingIcon } from '../../components/common/GlowingIcon';
 
 export default function VisitsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { visits, cancelVisit, theme, isDark } = useApp();
+  const { visits, cancelVisit, theme, isDark, language } = useApp();
 
   const [cancelModal, setCancelModal] = useState<{
     visible: boolean;
@@ -40,8 +43,12 @@ export default function VisitsScreen() {
     visit: null,
   });
 
-  const activeVisits = visits.filter((v) => v.status === 'planned');
-  const pastVisits = visits.filter((v) => v.status !== 'planned');
+  const activeVisits = visits.filter((v) => isUpcomingVisit(v));
+  const pastVisits = visits.filter((v) => !isUpcomingVisit(v));
+
+  const handleEdit = (visit: MyVisit) => {
+    router.push({ pathname: '/plan-visit', params: { visitId: visit.id, doctorId: visit.doctorId } });
+  };
 
   const handleCall = (phone: string) => {
     if (phone) {
@@ -191,7 +198,7 @@ export default function VisitsScreen() {
                       <Text
                         style={[styles.detailText, { color: theme.textPrimary }]}
                       >
-                        {t('visits.visitDate', { date: visit.visitDate })}
+                        {t('visits.visitDate', { date: formatVisitDate(visit.visitDate, language) })}
                       </Text>
                     </View>
 
@@ -216,8 +223,17 @@ export default function VisitsScreen() {
                       </Text>
                     </View>
 
-                    {visit.notes && (
-                      <View style={styles.notesRow}>
+                    {hasPendingReminder(visit) && visit.reminderAt ? (
+                      <View style={styles.detailRow}>
+                        <Bell size={13} color={theme.primary} />
+                        <Text style={[styles.detailText, { color: theme.primaryDark }]}>
+                          {t('visits.reminderOn', { time: formatDateTime(visit.reminderAt, language) })}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {visit.notes ? (
+                      <View style={[styles.notesRow, { borderTopColor: theme.border }]}>
                         <Info size={12} color={theme.textMuted} />
                         <Text
                           style={[styles.notesText, { color: theme.textMuted }]}
@@ -225,36 +241,45 @@ export default function VisitsScreen() {
                           {visit.notes}
                         </Text>
                       </View>
-                    )}
+                    ) : null}
                   </View>
 
-                  <View style={styles.cardActions}>
+                  {visit.establishmentPhone ? (
                     <TouchableOpacity
-                      style={[
-                        styles.actionCall,
-                        { backgroundColor: theme.primary },
-                      ]}
+                      style={[styles.actionCall, { backgroundColor: theme.primary }]}
                       activeOpacity={0.8}
                       onPress={() => handleCall(visit.establishmentPhone)}
                     >
                       <Phone size={13} color={theme.textInverse} />
-                      <Text
-                        style={[
-                          styles.actionCallText,
-                          { color: theme.textInverse },
-                        ]}
-                      >
+                      <Text style={[styles.actionCallText, { color: theme.textInverse }]}>
                         {t('common.call')} ({visit.establishmentPhone})
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+
+                  <View style={styles.cardActions}>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionSecondary,
+                        {
+                          backgroundColor: isDark ? theme.surfaceVariant : theme.background,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() => handleEdit(visit)}
+                    >
+                      <Pencil size={13} color={theme.textPrimary} />
+                      <Text style={[styles.actionCancelText, { color: theme.textPrimary }]}>
+                        {t('common.edit')}
                       </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
                       style={[
-                        styles.actionCancel,
+                        styles.actionSecondary,
                         {
-                          backgroundColor: isDark
-                            ? theme.surfaceVariant
-                            : theme.errorLight,
+                          backgroundColor: isDark ? theme.surfaceVariant : theme.errorLight,
                           borderColor: isDark ? theme.border : theme.error,
                         },
                       ]}
@@ -262,12 +287,7 @@ export default function VisitsScreen() {
                       onPress={() => handleCancelPress(visit)}
                     >
                       <Trash2 size={13} color={theme.error} />
-                      <Text
-                        style={[
-                          styles.actionCancelText,
-                          { color: theme.error },
-                        ]}
-                      >
+                      <Text style={[styles.actionCancelText, { color: theme.error }]}>
                         {t('visits.removeVisit')}
                       </Text>
                     </TouchableOpacity>
@@ -359,7 +379,7 @@ export default function VisitsScreen() {
                   <Text
                     style={[styles.pastDate, { color: theme.textMuted }]}
                   >
-                    {visit.visitDate} · {visit.establishmentName}
+                    {formatVisitDate(visit.visitDate, language)} · {visit.establishmentName}
                   </Text>
                   <Text
                     style={[
@@ -374,7 +394,9 @@ export default function VisitsScreen() {
                   >
                     {visit.status === 'cancelled'
                       ? t('visits.statusCancelled')
-                      : t('visits.statusCompleted')}
+                      : visit.status === 'completed'
+                        ? t('visits.statusCompleted')
+                        : t('visits.statusPlanned')}
                   </Text>
                 </View>
               ))}
@@ -517,7 +539,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
     paddingTop: 4,
     borderTopWidth: 0.5,
-    borderTopColor: '#CBD5E1',
   },
   notesText: {
     fontSize: 11,
@@ -531,7 +552,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   actionCall: {
-    flex: 1.4,
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -543,7 +564,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  actionCancel: {
+  actionSecondary: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',

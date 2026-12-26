@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "doctimings",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#F8FAFC",
     "primaryColor": "#0F766E",
     "ios": {
@@ -40,6 +40,14 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "DocTimings uses your location to show the doctors closest to you."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0F766E",
+          "defaultChannel": "reminders"
         }
       ]
     ],

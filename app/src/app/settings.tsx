@@ -6,6 +6,8 @@ import {
   ScrollView,
   StyleSheet,
   Modal,
+  Switch,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -28,6 +30,7 @@ import {
   Sun,
   Moon,
   Smartphone,
+  Bell,
 } from 'lucide-react-native';
 import { useApp } from '../store/AppContext';
 import { formatClockTime } from '../locales/i18n';
@@ -52,7 +55,10 @@ export default function SettingsScreen() {
     isDark,
     visits,
     clearLocalData,
+    remindersEnabled,
+    setRemindersEnabled,
   } = useApp();
+  const [remindersBusy, setRemindersBusy] = useState(false);
 
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [themeModalVisible, setThemeModalVisible] = useState(false);
@@ -103,6 +109,26 @@ export default function SettingsScreen() {
       singleAction: true,
       confirmText: t('common.done'),
       onConfirm: () => setConfirmModal((prev) => ({ ...prev, visible: false })),
+    });
+  };
+
+  const handleToggleReminders = async (enabled: boolean) => {
+    setRemindersBusy(true);
+    const applied = await setRemindersEnabled(enabled);
+    setRemindersBusy(false);
+    if (applied) return;
+    setConfirmModal({
+      visible: true,
+      title: t('settings.remindersToggle'),
+      message: t('settings.remindersDenied'),
+      variant: 'warning',
+      singleAction: false,
+      confirmText: t('common.openSettings'),
+      cancelText: t('common.cancel'),
+      onConfirm: () => {
+        setConfirmModal((prev) => ({ ...prev, visible: false }));
+        Linking.openSettings();
+      },
     });
   };
 
@@ -390,6 +416,47 @@ export default function SettingsScreen() {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+            {t('settings.notificationsSection')}
+          </Text>
+
+          <View
+            style={[
+              styles.item,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: isDark ? theme.surfaceVariant : theme.background },
+              ]}
+            >
+              <Bell size={18} color={theme.primary} />
+            </View>
+            <View style={styles.itemInfo}>
+              <Text style={[styles.itemLabel, { color: theme.textPrimary }]}>
+                {t('settings.remindersToggle')}
+              </Text>
+              <Text style={[styles.itemHelper, { color: theme.textMuted }]}>
+                {t('settings.remindersToggleDesc')}
+              </Text>
+            </View>
+            <Switch
+              value={remindersEnabled}
+              onValueChange={handleToggleReminders}
+              disabled={remindersBusy}
+              trackColor={{ false: theme.borderDark, true: theme.primary }}
+              ios_backgroundColor={theme.borderDark}
+              accessibilityLabel={t('settings.remindersToggle')}
+            />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
             {t('settings.privacySection')}
           </Text>
 
@@ -538,7 +605,7 @@ export default function SettingsScreen() {
         onRequestClose={() => setLanguageModalVisible(false)}
       >
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { backgroundColor: theme.backdrop }]}
           activeOpacity={1}
           onPress={() => setLanguageModalVisible(false)}
         >
@@ -641,7 +708,7 @@ export default function SettingsScreen() {
         onRequestClose={() => setThemeModalVisible(false)}
       >
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { backgroundColor: theme.backdrop }]}
           activeOpacity={1}
           onPress={() => setThemeModalVisible(false)}
         >
@@ -885,7 +952,6 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
   modalContent: {

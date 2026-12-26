@@ -217,7 +217,7 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
               </Text>
             </View>
 
-            <View style={styles.statDivider} />
+            <View style={[styles.statDivider, { backgroundColor: theme.borderDark }]} />
 
             <View style={styles.statItem}>
               <IndianRupee size={16} color={theme.primary} />
@@ -233,7 +233,7 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
               </Text>
             </View>
 
-            <View style={styles.statDivider} />
+            <View style={[styles.statDivider, { backgroundColor: theme.borderDark }]} />
 
             <View style={styles.statItem}>
               <Globe size={16} color={theme.primary} />
@@ -286,7 +286,7 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
                           : theme.primaryLight
                         : isDark
                         ? theme.background
-                        : '#F1F5F9',
+                        : theme.surfaceVariant,
                       borderColor: sitting ? theme.primary : theme.border,
                     },
                   ]}
@@ -425,13 +425,13 @@ function DoctorProfile({ doctor }: { doctor: Doctor }) {
                 ))}
               </View>
 
-              {practice.notes && (
+              {practice.notes ? (
                 <Text
                   style={[styles.practiceNotes, { color: theme.textMuted }]}
                 >
                   {language === 'bn' && practice.notesBn ? practice.notesBn : practice.notes}
                 </Text>
-              )}
+              ) : null}
 
               <View style={styles.practiceActions}>
                 <TouchableOpacity
@@ -691,7 +691,6 @@ const styles = StyleSheet.create({
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: '#CBD5E1',
   },
   statValue: {
     fontSize: 13,

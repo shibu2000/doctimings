@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { Clinic, Doctor, LocationItem } from '../types';
-import { ApiClinic, ApiDoctor, mapClinic, mapDoctor, Origin } from './doctorMapper';
+import { ApiClinic, ApiDoctor, ApiLiveUpdate, ApiOverride, mapClinic, mapDoctor, Origin } from './doctorMapper';
 
 const DEFAULT_API_HOST = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const API_BASE_URL = `${process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_HOST}/api/v1`;
@@ -37,6 +37,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 interface ApiTown {
   id: string;
   name: string;
+  nameBn?: string;
   district: string;
   latitude: number;
   longitude: number;
@@ -47,12 +48,17 @@ export interface Town extends LocationItem {
   doctorCount: number;
 }
 
+const DISTRICT_BN: Record<string, string> = {
+  'Paschim Medinipur': 'পশ্চিম মেদিনীপুর',
+  'Purba Medinipur': 'পূর্ব মেদিনীপুর'
+};
+
 const toLocation = (t: Omit<ApiTown, 'doctorCount'>, doctorCount = 0): Town => ({
   id: t.id,
   name: t.name,
-  nameBn: t.name,
+  nameBn: t.nameBn || t.name,
   district: t.district,
-  districtBn: t.district,
+  districtBn: DISTRICT_BN[t.district] ?? t.district,
   state: 'West Bengal',
   pincode: '',
   latitude: t.latitude,
@@ -121,6 +127,11 @@ export const api = {
   getDoctor: async (id: string, origin?: Origin): Promise<Doctor> => {
     const body = await request<{ data: ApiDoctor }>(`/doctors/${encodeURIComponent(id)}`);
     return mapDoctor(body.data, origin);
+  },
+
+  getDoctorUpdates: async (id: string): Promise<{ overrides: ApiOverride[]; live: ApiLiveUpdate[] }> => {
+    const body = await request<{ data: ApiDoctor }>(`/doctors/${encodeURIComponent(id)}`);
+    return { overrides: body.data.overrides ?? [], live: body.data.live ?? [] };
   },
 
   getClinic: async (id: string, origin?: Origin): Promise<Clinic> => {

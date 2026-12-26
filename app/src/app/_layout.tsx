@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppProvider, useApp } from '../store/AppContext';
+import { useNotificationNavigation } from '../hooks/useNotificationNavigation';
 import '../locales/i18n';
 
 const queryClient = new QueryClient({
@@ -17,6 +18,7 @@ const queryClient = new QueryClient({
 
 function RootNavigator() {
   const { isDark, theme } = useApp();
+  useNotificationNavigation();
 
   return (
     <>

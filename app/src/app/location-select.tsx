@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,86 +7,103 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import {
-  X,
-  MapPin,
-  Crosshair,
-  Search,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  ShieldCheck,
-  AlertTriangle,
-  RefreshCw,
-  Store,
-  Building2,
-} from 'lucide-react-native';
-import { locationFromCoords, detectCoords } from '../services/location';
-import { Colors } from '../constants/theme';
-import { useApp } from '../store/AppContext';
-import { LocationItem } from '../types';
+import { X, MapPin, Crosshair, Search, Check, AlertTriangle, RefreshCw, WifiOff } from 'lucide-react-native';
+import { ThemeColors } from '../constants/theme';
+import { useThemedStyles } from '../hooks/useThemedStyles';
+import { LocationStatus, useApp } from '../store/AppContext';
+import { LocationFailure } from '../services/location';
+import { Town } from '../services/api';
+
+const CURRENT_LOCATION_ID = 'current-location';
+
+const FAILURE_COPY: Record<LocationFailure, { title: string; body: string; settings: boolean }> = {
+  denied: { title: 'location.deniedTitle', body: 'location.deniedBody', settings: true },
+  off: { title: 'location.offTitle', body: 'location.offBody', settings: true },
+  timeout: { title: 'location.timeoutTitle', body: 'location.timeoutBody', settings: false },
+  error: { title: 'location.errorTitle', body: 'location.errorBody', settings: false },
+};
+
+const isFailure = (status: LocationStatus): status is LocationFailure => status !== 'ready' && status !== 'detecting';
+
+const groupByDistrict = (towns: Town[]) => {
+  const groups = new Map<string, Town[]>();
+  for (const town of towns) groups.set(town.district, [...(groups.get(town.district) ?? []), town]);
+  return [...groups.entries()]
+    .map(([district, items]) => ({ district, items, doctors: items.reduce((sum, t) => sum + t.doctorCount, 0) }))
+    .sort((a, b) => b.doctors - a.doctors);
+};
 
 export default function LocationSelectScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { currentLocation, setCurrentLocation, language, towns, locationStatus } = useApp();
+  const {
+    currentLocation,
+    setCurrentLocation,
+    detectLocation,
+    locationStatus,
+    language,
+    towns,
+    townsStatus,
+    reloadTowns,
+    theme,
+    isDark,
+  } = useApp();
+  const styles = useThemedStyles(createStyles);
 
-  const [selectedLoc, setSelectedLoc] = useState<LocationItem>(currentLocation);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [isDetecting, setIsDetecting] = useState<boolean>(false);
-  const [systemState, setSystemState] = useState<'default' | 'denied' | 'gps-off'>(
-    locationStatus === 'denied' ? 'denied' : locationStatus === 'off' ? 'gps-off' : 'default'
+  const [query, setQuery] = useState('');
+  const [detecting, setDetecting] = useState(false);
+  const [failure, setFailure] = useState<LocationFailure | null>(
+    isFailure(locationStatus) && currentLocation.id !== CURRENT_LOCATION_ID ? locationStatus : null
   );
 
-  const filteredLocations = towns.filter((loc) => {
-    if (!searchQuery.trim()) return true;
-    const term = searchQuery.toLowerCase();
-    return (
-      loc.name.toLowerCase().includes(term) ||
-      loc.nameBn.includes(term) ||
-      loc.district.toLowerCase().includes(term) ||
-      loc.districtBn.includes(term) ||
-      loc.pincode.includes(term)
-    );
-  });
+  const usingGps = currentLocation.id === CURRENT_LOCATION_ID;
+  const term = query.trim().toLowerCase();
+  const groups = useMemo(
+    () =>
+      groupByDistrict(
+        term
+          ? towns.filter((town) =>
+              [town.name, town.nameBn, town.district, town.districtBn].some((value) => value.toLowerCase().includes(term))
+            )
+          : towns
+      ),
+    [towns, term]
+  );
+  const matchCount = groups.reduce((sum, g) => sum + g.items.length, 0);
 
-  const handleUseGPS = async () => {
-    setIsDetecting(true);
-    const result = await detectCoords();
-    setIsDetecting(false);
-    if (!result.ok) {
-      setSystemState(result.reason === 'denied' ? 'denied' : 'gps-off');
+  const handleUseGps = async () => {
+    setDetecting(true);
+    setFailure(null);
+    const status = await detectLocation();
+    setDetecting(false);
+    if (status === 'ready') {
+      router.back();
       return;
     }
-    setSelectedLoc(locationFromCoords(towns, result.latitude, result.longitude));
-    setSystemState('default');
+    if (isFailure(status)) setFailure(status);
   };
 
-  const handleConfirmLocation = () => {
-    setCurrentLocation(selectedLoc);
+  const handleSelectTown = (town: Town) => {
+    setCurrentLocation(town);
     router.back();
   };
 
-  const displayName = language === 'bn' ? selectedLoc.nameBn : selectedLoc.name;
+  const nameOf = (item: { name: string; nameBn: string }) => (language === 'bn' ? item.nameBn : item.name);
+  const altNameOf = (item: { name: string; nameBn: string }) => (language === 'bn' ? item.name : item.nameBn);
+
+  const failureCopy = failure ? FAILURE_COPY[failure] : null;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.sheetHandle}>
-        <View style={styles.handleBar} />
-      </View>
-
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{t('location.title')}</Text>
-        <TouchableOpacity
-          style={styles.closeBtn}
-          activeOpacity={0.7}
-          onPress={() => router.back()}
-        >
-          <X size={20} color={Colors.textPrimary} />
+        <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={() => router.back()} hitSlop={8}>
+          <X size={20} color={theme.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -94,513 +111,383 @@ export default function LocationSelectScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.introText}>{t('location.intro')}</Text>
 
         <TouchableOpacity
-          style={styles.gpsCard}
+          style={[styles.gpsCard, usingGps && styles.cardSelected]}
           activeOpacity={0.8}
-          onPress={handleUseGPS}
-          disabled={isDetecting}
+          onPress={handleUseGps}
+          disabled={detecting}
+          accessibilityRole="button"
         >
-          <View style={styles.gpsLeft}>
-            <View style={styles.gpsIconCircle}>
-              {isDetecting ? (
-                <ActivityIndicator size="small" color={Colors.surface} />
-              ) : (
-                <Crosshair size={22} color={Colors.surface} />
-              )}
-            </View>
-            <View style={styles.gpsTextCol}>
-              <View style={styles.gpsTitleRow}>
-                <Text style={styles.gpsTitle}>{t('location.useCurrentLocation')}</Text>
-                <View style={styles.liveDot} />
-              </View>
-              <Text style={styles.gpsSubtitle}>
-                Use your device location to find doctors nearby
-              </Text>
-            </View>
-          </View>
-          <View style={styles.detectBadge}>
-            <Text style={styles.detectBadgeText}>Detect</Text>
-          </View>
-        </TouchableOpacity>
-
-        {systemState === 'denied' && (
-          <View style={styles.fallbackBox}>
-            <AlertTriangle size={20} color={Colors.warning} />
-            <View style={styles.fallbackContent}>
-              <Text style={styles.fallbackTitle}>Location access is turned off</Text>
-              <Text style={styles.fallbackText}>
-                You can choose your town manually below without GPS.
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {systemState === 'gps-off' && (
-          <View style={styles.fallbackBox}>
-            <RefreshCw size={18} color={Colors.primary} />
-            <View style={styles.fallbackContent}>
-              <Text style={styles.fallbackTitle}>Could not obtain GPS</Text>
-              <Text style={styles.fallbackText}>
-                Please check location toggle or choose your town below.
-              </Text>
-            </View>
-          </View>
-        )}
-
-        <View style={styles.searchSection}>
-          <Text style={styles.searchLabel}>Search for a place</Text>
-          <View style={styles.searchBar}>
-            <Search size={18} color={Colors.textSecondary} />
-            <TextInput
-              style={styles.searchInput}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search city, town, village or PIN (e.g. 721503)"
-              placeholderTextColor={Colors.textMuted}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <X size={16} color={Colors.textSecondary} />
-              </TouchableOpacity>
+          <View style={styles.gpsIconCircle}>
+            {detecting ? (
+              <ActivityIndicator size="small" color={theme.textInverse} />
+            ) : (
+              <Crosshair size={20} color={theme.textInverse} />
             )}
           </View>
-        </View>
-
-        <View style={styles.matchingSection}>
-          <View style={styles.matchingHeader}>
-            <Text style={styles.matchingTitle}>Matching places</Text>
-            <Text style={styles.matchingCount}>{filteredLocations.length} found</Text>
-          </View>
-
-          <View style={styles.placesList}>
-            {filteredLocations.map((loc) => {
-              const isSelected = loc.id === selectedLoc.id;
-              const name = language === 'bn' ? loc.nameBn : loc.name;
-              const district = language === 'bn' ? loc.districtBn : loc.district;
-
-              return (
-                <TouchableOpacity
-                  key={loc.id}
-                  style={[styles.placeCard, isSelected && styles.placeCardSelected]}
-                  activeOpacity={0.7}
-                  onPress={() => setSelectedLoc(loc)}
-                >
-                  <View style={styles.placeLeft}>
-                    <View
-                      style={[
-                        styles.placeIconCircle,
-                        isSelected && styles.placeIconCircleSelected,
-                      ]}
-                    >
-                      <MapPin
-                        size={18}
-                        color={isSelected ? Colors.surface : Colors.textSecondary}
-                      />
-                    </View>
-                    <View style={styles.placeInfo}>
-                      <View style={styles.placeNameRow}>
-                        <Text
-                          style={[
-                            styles.placeName,
-                            isSelected && styles.placeNameSelected,
-                          ]}
-                        >
-                          {name}
-                        </Text>
-                        {isSelected && (
-                          <View style={styles.currentMatchBadge}>
-                            <Text style={styles.currentMatchText}>Current match</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={styles.placeDistrict}>
-                        {district} · {t('location.doctorCount', { count: loc.doctorCount })}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.checkCircle,
-                      isSelected && styles.checkCircleSelected,
-                    ]}
-                  >
-                    {isSelected ? (
-                      <Check size={14} color={Colors.surface} strokeWidth={3} />
-                    ) : (
-                      <ChevronRight size={14} color={Colors.textMuted} />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={styles.confirmationCard}>
-          <View style={styles.confTop}>
-            <Text style={styles.confBadge}>Your search location</Text>
-            <ShieldCheck size={16} color={Colors.primary} />
-          </View>
-          <View style={styles.confLocationRow}>
-            <MapPin size={18} color={Colors.primary} />
-            <Text style={styles.confLocationText}>
-              {displayName}
+          <View style={styles.flex}>
+            <Text style={styles.gpsTitle}>{t('location.useCurrentLocation')}</Text>
+            <Text style={styles.gpsSubtitle}>
+              {detecting
+                ? t('location.detectingShort')
+                : usingGps
+                  ? `${t('location.usingCurrent')} · ${nameOf(currentLocation)}`
+                  : t('location.useCurrentLocationDesc')}
             </Text>
           </View>
-          <Text style={styles.confSubtitle}>
-            Doctors, clinics, and chemist timings will be shown based on this location.
-          </Text>
+          {usingGps && !detecting && <Check size={18} color={theme.primary} strokeWidth={2.5} />}
+        </TouchableOpacity>
+
+        {failureCopy && (
+          <View style={styles.noticeBox}>
+            <AlertTriangle size={18} color={theme.warning} />
+            <View style={styles.flex}>
+              <Text style={styles.noticeTitle}>{t(failureCopy.title)}</Text>
+              <Text style={styles.noticeText}>{t(failureCopy.body)}</Text>
+              <View style={styles.noticeActions}>
+                {failureCopy.settings && (
+                  <TouchableOpacity style={styles.noticeButton} activeOpacity={0.7} onPress={() => Linking.openSettings()}>
+                    <Text style={styles.noticeButtonText}>{t('common.openSettings')}</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={styles.noticeButton} activeOpacity={0.7} onPress={handleUseGps} disabled={detecting}>
+                  <Text style={styles.noticeButtonText}>{t('common.retry')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
+
+        <View style={styles.searchBar}>
+          <Search size={18} color={theme.textSecondary} />
+          <TextInput
+            style={styles.searchInput}
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('location.searchPlaceholder')}
+            placeholderTextColor={theme.textMuted}
+            selectionColor={theme.primary}
+            keyboardAppearance={isDark ? 'dark' : 'light'}
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          {query.length > 0 && (
+            <TouchableOpacity onPress={() => setQuery('')} hitSlop={10}>
+              <X size={16} color={theme.textSecondary} />
+            </TouchableOpacity>
+          )}
         </View>
+
+        {townsStatus === 'offline' && (
+          <View style={styles.offlineBanner}>
+            <WifiOff size={14} color={theme.warningText} />
+            <Text style={styles.offlineText}>{t('location.townsOffline')}</Text>
+            <TouchableOpacity onPress={reloadTowns} hitSlop={8}>
+              <RefreshCw size={14} color={theme.warningText} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {townsStatus === 'loading' && towns.length === 0 ? (
+          <View style={styles.stateBox}>
+            <ActivityIndicator color={theme.primary} />
+            <Text style={styles.stateText}>{t('location.townsLoading')}</Text>
+          </View>
+        ) : townsStatus === 'error' ? (
+          <View style={styles.stateBox}>
+            <Text style={styles.stateText}>{t('location.townsFailed')}</Text>
+            <TouchableOpacity style={styles.retryButton} activeOpacity={0.8} onPress={reloadTowns}>
+              <RefreshCw size={14} color={theme.textInverse} />
+              <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : matchCount === 0 ? (
+          <View style={styles.stateBox}>
+            <Text style={styles.stateText}>{t('location.noMatch', { query: query.trim() })}</Text>
+          </View>
+        ) : (
+          groups.map((group) => (
+            <View key={group.district} style={styles.group}>
+              <View style={styles.groupHeader}>
+                <Text style={styles.groupTitle}>{language === 'bn' ? group.items[0].districtBn : group.district}</Text>
+                <Text style={styles.groupCount}>{t('location.townsCount', { count: group.items.length })}</Text>
+              </View>
+              {group.items.map((town) => {
+                const selected = town.id === currentLocation.id;
+                return (
+                  <TouchableOpacity
+                    key={town.id}
+                    style={[styles.townRow, selected && styles.cardSelected]}
+                    activeOpacity={0.7}
+                    onPress={() => handleSelectTown(town)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <View style={[styles.townIcon, selected && styles.townIconSelected]}>
+                      <MapPin size={16} color={selected ? theme.textInverse : theme.textSecondary} />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={[styles.townName, selected && styles.townNameSelected]}>{nameOf(town)}</Text>
+                      <Text style={styles.townMeta}>
+                        {altNameOf(town) !== nameOf(town) ? `${altNameOf(town)} · ` : ''}
+                        {t('location.doctorCount', { count: town.doctorCount })}
+                      </Text>
+                    </View>
+                    {selected ? (
+                      <View style={styles.selectedBadge}>
+                        <Check size={12} color={theme.primaryDark} strokeWidth={3} />
+                        <Text style={styles.selectedText}>{t('location.selected')}</Text>
+                      </View>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))
+        )}
       </ScrollView>
-
-      <View style={styles.bottomBar}>
-        <TouchableOpacity
-          style={styles.confirmBtn}
-          activeOpacity={0.8}
-          onPress={handleConfirmLocation}
-        >
-          <CheckCircle2 size={18} color={Colors.textInverse} strokeWidth={2.2} />
-          <Text style={styles.confirmBtnText}>Use this location</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.cancelBtn}
-          activeOpacity={0.7}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>
-        </TouchableOpacity>
-      </View>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  sheetHandle: {
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  handleBar: {
-    width: 44,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: Colors.border,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scroll: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 20,
-  },
-  introText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginBottom: 12,
-  },
-  gpsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.primaryLight,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    marginBottom: 14,
-  },
-  gpsLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  gpsIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gpsTextCol: {
-    flex: 1,
-  },
-  gpsTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  gpsTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.primaryDark,
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: Colors.success,
-  },
-  gpsSubtitle: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  detectBadge: {
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  detectBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  fallbackBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: Colors.warningLight,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 14,
-  },
-  fallbackContent: {
-    flex: 1,
-  },
-  fallbackTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.warningText,
-  },
-  fallbackText: {
-    fontSize: 11,
-    color: Colors.warningText,
-    marginTop: 1,
-  },
-  searchSection: {
-    marginBottom: 16,
-  },
-  searchLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    marginBottom: 6,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 48,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: Colors.textPrimary,
-  },
-  matchingSection: {
-    marginBottom: 16,
-  },
-  matchingHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  matchingTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  matchingCount: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  placesList: {
-    gap: 8,
-  },
-  placeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surface,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  placeCardSelected: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
-  },
-  placeLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  placeIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  placeIconCircleSelected: {
-    backgroundColor: Colors.primary,
-  },
-  placeInfo: {
-    flex: 1,
-  },
-  placeNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  placeName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  placeNameSelected: {
-    fontWeight: '700',
-    color: Colors.primaryDark,
-  },
-  currentMatchBadge: {
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  currentMatchText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  placeDistrict: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  checkCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircleSelected: {
-    backgroundColor: Colors.primary,
-  },
-  confirmationCard: {
-    backgroundColor: Colors.background,
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginTop: 6,
-  },
-  confTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  confBadge: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.primary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  confLocationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  confLocationText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  confSubtitle: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 4,
-    lineHeight: 16,
-  },
-  bottomBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    gap: 6,
-  },
-  confirmBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: Colors.primary,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  confirmBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textInverse,
-  },
-  cancelBtn: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  cancelBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-});
+const createStyles = (theme: ThemeColors) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: theme.surface,
+    },
+    flex: {
+      flex: 1,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.border,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: theme.textPrimary,
+    },
+    closeBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scroll: {
+      flex: 1,
+      backgroundColor: theme.background,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 32,
+      gap: 12,
+    },
+    introText: {
+      fontSize: 13,
+      color: theme.textSecondary,
+    },
+    gpsCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.surface,
+    },
+    cardSelected: {
+      borderColor: theme.primary,
+      backgroundColor: theme.primaryMuted,
+    },
+    gpsIconCircle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: theme.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    gpsTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: theme.textPrimary,
+    },
+    gpsSubtitle: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginTop: 2,
+    },
+    noticeBox: {
+      flexDirection: 'row',
+      gap: 10,
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: theme.warning,
+      backgroundColor: theme.warningLight,
+    },
+    noticeTitle: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: theme.warningText,
+    },
+    noticeText: {
+      fontSize: 12,
+      color: theme.warningText,
+      marginTop: 2,
+      lineHeight: 17,
+    },
+    noticeActions: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: 10,
+    },
+    noticeButton: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.warning,
+      backgroundColor: theme.surface,
+    },
+    noticeButtonText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: theme.warningText,
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      height: 46,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: theme.border,
+      backgroundColor: theme.surface,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: theme.textPrimary,
+    },
+    offlineBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+      backgroundColor: theme.warningLight,
+    },
+    offlineText: {
+      flex: 1,
+      fontSize: 12,
+      color: theme.warningText,
+    },
+    stateBox: {
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 32,
+    },
+    stateText: {
+      fontSize: 13,
+      color: theme.textSecondary,
+      textAlign: 'center',
+    },
+    retryButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 8,
+      backgroundColor: theme.primary,
+    },
+    retryButtonText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: theme.textInverse,
+    },
+    group: {
+      gap: 8,
+    },
+    groupHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 4,
+    },
+    groupTitle: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: theme.textSecondary,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    groupCount: {
+      fontSize: 12,
+      color: theme.textMuted,
+    },
+    townRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.surface,
+    },
+    townIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.surfaceVariant,
+    },
+    townIconSelected: {
+      backgroundColor: theme.primary,
+    },
+    townName: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: theme.textPrimary,
+    },
+    townNameSelected: {
+      fontWeight: '700',
+      color: theme.primaryDark,
+    },
+    townMeta: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginTop: 2,
+    },
+    selectedBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 9999,
+      backgroundColor: theme.primaryLight,
+    },
+    selectedText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: theme.primaryDark,
+    },
+  });

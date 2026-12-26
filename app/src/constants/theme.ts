@@ -43,7 +43,7 @@ export const LightColors = {
 
 export const DarkColors = {
   primary: '#14B8A6',
-  primaryDark: '#0D9488',
+  primaryDark: '#5EEAD4',
   primaryLight: '#134E4A',
   primaryMuted: '#0F3835',
 

@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Search, BookOpen, CalendarCheck, User } from 'lucide-react-native';
 import { useApp } from '../../store/AppContext';
+import { isUpcomingVisit } from '../../services/visitSchedule';
 
 export default function TabLayout() {
   const { t } = useTranslation();
   const { visits, theme } = useApp();
   const insets = useSafeAreaInsets();
-  const plannedCount = visits.filter((v) => v.status === 'planned').length;
+  const plannedCount = visits.filter((v) => isUpcomingVisit(v)).length;
 
   return (
     <Tabs

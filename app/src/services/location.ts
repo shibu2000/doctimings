@@ -17,25 +17,37 @@ export const MEDINIPUR: LocationItem = {
   longitude: 87.3199
 };
 
+export type LocationFailure = 'denied' | 'off' | 'timeout' | 'error';
+
 export type DetectResult =
   | { ok: true; latitude: number; longitude: number }
-  | { ok: false; reason: 'denied' | 'off' };
+  | { ok: false; reason: LocationFailure };
+
+const GPS_TIMEOUT_MS = 12000;
+const LAST_KNOWN_MAX_AGE_MS = 10 * 60 * 1000;
+
+const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>(resolve => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
 
 export const detectCoords = async (): Promise<DetectResult> => {
   try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return { ok: false, reason: 'denied' };
-    const servicesOn = await Location.hasServicesEnabledAsync();
-    if (!servicesOn) return { ok: false, reason: 'off' };
-    const position = await Promise.race([
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (!permission.granted) return { ok: false, reason: 'denied' };
+    if (!(await Location.hasServicesEnabledAsync())) return { ok: false, reason: 'off' };
+    const position = await withTimeout(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>(resolve => setTimeout(() => resolve(null), 12000))
-    ]);
-    const fix = position ?? (await Location.getLastKnownPositionAsync());
-    if (!fix) return { ok: false, reason: 'off' };
+      GPS_TIMEOUT_MS
+    );
+    const fix = position ?? (await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS }));
+    if (!fix) return { ok: false, reason: 'timeout' };
     return { ok: true, latitude: fix.coords.latitude, longitude: fix.coords.longitude };
   } catch {
-    return { ok: false, reason: 'off' };
+    return { ok: false, reason: 'error' };
   }
 };
 
